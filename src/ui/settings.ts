@@ -4,7 +4,7 @@
 import { describeState, notifyState, requestPermission } from './notify';
 import { playChime, primeSound } from './sound';
 import { h } from './dom';
-import { RADAR_LEADS, REMINDER_CHOICES, type CardId, type Prefs } from '../store/prefs';
+import { RADAR_LEADS, REMINDER_CHOICES, type CardId, type Prefs, type ReminderKey } from '../store/prefs';
 
 const CARD_LABELS: Record<CardId, string> = {
   helltide: 'Helltide',
@@ -33,8 +33,16 @@ function radios<T extends string>(name: string, current: T, options: [T, string]
     ...options.map(([value, label]) => chip(label, current === value, (on) => { if (on) set(value); }, 'radio', name)));
 }
 
-function leadLabel(kind: keyof typeof REMINDER_CHOICES, minutes: number): string {
-  if (minutes === 0) return kind === 'helltide' ? 'When it begins' : 'When it starts';
+/** Reminder rows: Season 16 runs two Helltides, each with its own (the second one is opt-in). */
+const REMINDER_NAMES: Record<ReminderKey, string> = {
+  worldBoss: 'World Boss',
+  legion: 'Legion',
+  helltide: 'Base-game Helltide (on the hour)',
+  helltideExpansion: 'Nahantu or Skovos Helltide (at :30)',
+};
+
+function leadLabel(kind: ReminderKey, minutes: number): string {
+  if (minutes === 0) return kind === 'helltide' || kind === 'helltideExpansion' ? 'When it begins' : 'When it starts';
   return `${minutes} min before`;
 }
 
@@ -67,10 +75,9 @@ export function renderSettings(dialog: HTMLDialogElement, hooks: SettingsHooks):
       radios('zone', p.zone, [['local', 'My time zone'], ['utc', 'UTC']], (v) => hooks.change((q) => { q.zone = v; }))),
   );
 
-  const reminderRows = (Object.keys(REMINDER_CHOICES) as (keyof typeof REMINDER_CHOICES)[]).map((kind) => {
-    const name = kind === 'worldBoss' ? 'World Boss' : kind === 'legion' ? 'Legion' : 'Helltide';
-    return h('div', { style: 'margin-bottom:8px' },
-      h('div', { class: 'help', style: 'margin:0 0 4px' }, name),
+  const reminderRows = (Object.keys(REMINDER_CHOICES) as ReminderKey[]).map((kind) => {
+    return h('div', { style: 'margin-bottom:8px', 'data-reminder': kind },
+      h('div', { class: 'help', style: 'margin:0 0 4px' }, REMINDER_NAMES[kind]),
       h('div', { class: 'options' }, ...REMINDER_CHOICES[kind].map((m) =>
         chip(leadLabel(kind, m), p.reminders[kind].includes(m), (on) => hooks.change((q) => {
           const set = new Set(q.reminders[kind]);

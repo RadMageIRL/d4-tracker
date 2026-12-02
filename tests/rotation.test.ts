@@ -103,26 +103,45 @@ describe('re-pinning from the player\'s own sightings', () => {
 
 describe('the World Boss rotation in the data', () => {
   const rot = WORLD_BOSS_ROTATION!;
+  // The clock-block order the data encodes: the boss changes every 23,625 s (6 h 33 min 45 s), in
+  // this order, counted from 25,775 s after the Unix epoch.
+  const ORDER = ['Wandering Death', 'Avarice', 'Ashava', 'Azmodan'];
+  const blockBoss = (ms: number) => ORDER[(((Math.floor((ms / 1000 - 25775) / 23625)) % 4) + 4) % 4];
 
   it('passes the data checks, and they refuse a bad one', () => {
     expect(checkRotations(ROTATIONS, EVENTS, LOCATIONS)).toEqual([]);
     const bad = structuredClone(ROTATIONS) as RotationsFile;
     bad.worldBoss!.cycle[0]!.region = 'nahantu';
-    bad.worldBoss!.pin.position = 8;
+    bad.worldBoss!.pin.position = 15;
     bad.worldBoss!.holdDays = 0;
     bad.worldBoss!.second = { regions: ['scosglen'], pin: { start: '2026-10-24T11:00:00Z', position: 0 } };
     const problems = checkRotations(bad, EVENTS, LOCATIONS).join('\n');
     expect(problems).toMatch(/not a base-game region/);
-    expect(problems).toMatch(/position must be 0 to 7/);
+    expect(problems).toMatch(/position must be 0 to 14/);
     expect(problems).toMatch(/holdDays must be 1 to 28/);
     expect(problems).toMatch(/distinct expansion region ids/);
   });
 
-  it('has every boss in the roster, two spawns each', () => {
-    const count = new Map<string, number>();
-    for (const s of rot.cycle) count.set(s.boss, (count.get(s.boss) ?? 0) + 1);
-    expect([...count.keys()].sort()).toEqual([...bossNames()].sort());
-    expect([...count.values()].every((c) => c === 2)).toBe(true);
+  it('gives the clock-block boss at every spawn for two years either side of its pin', () => {
+    for (let k = -5000; k <= 5000; k++) {
+      const t = rot.pin.startMs + k * PERIOD;
+      expect(predictMain(rot, t, PERIOD)?.boss ?? blockBoss(t)).toBe(blockBoss(t));
+      if (k >= 0) expect(predictMain(rot, t, PERIOD)?.boss).toBe(blockBoss(t));
+    }
+  });
+
+  it('has every boss in the roster, in the order Wandering Death, Avarice, Ashava, Azmodan, over 15 spawns', () => {
+    const bosses = rot.cycle.map((s) => s.boss);
+    expect(bosses).toHaveLength(15);
+    expect([...new Set(bosses)].sort()).toEqual([...bossNames()].sort());
+    const runs = bosses.filter((b, i) => b !== bosses[(i + 14) % 15]);
+    for (let i = 0; i < runs.length; i++) expect(ORDER.indexOf(runs[(i + 1) % runs.length]!)).toBe((ORDER.indexOf(runs[i]!) + 1) % 4);
+  });
+
+  it('has no hold: the order does not drift, so it is predicted with no end date', () => {
+    expect(ROTATIONS.worldBoss!.holdDays).toBeUndefined();
+    expect(rot.holdMs).toBe(Infinity);
+    expect(predictMain(rot, rot.pin.startMs + 2000 * PERIOD, PERIOD)).not.toBeNull();
   });
 
   it('predicts no arena and no second-boss region: no arena order holds', () => {
@@ -153,53 +172,58 @@ describe('World Boss details and radar from the rotation', () => {
     extra: { every: wb.extra!.every, has: (ms) => hasExtraSpawn(wb, ms) },
   });
   const occ = (iso: string) => ({ index: 0, startMs: at(iso), endMs: at(iso) });
-  const NOW = at('2026-10-24T17:00:00Z');
+  const NOW = at('2026-12-02T21:00:00Z');
 
   it('predicts the boss of the next spawn, labeled predicted, and leaves the arena Unknown', () => {
-    const d = source([]).details('worldBoss', occ('2026-10-24T18:00:00Z'), NOW);
-    expect(d.identity).toMatchObject({ known: true, value: 'Azmodan', basis: 'predicted' });
-    expect(d.identity?.known && d.identity.source).toMatch(/pinned to the spawn of 2026-10-24 14:30 UTC/);
+    const d = source([]).details('worldBoss', occ('2026-12-02T23:30:00Z'), NOW);
+    expect(d.identity).toMatchObject({ known: true, value: 'Ashava', basis: 'predicted' });
+    expect(d.identity?.known && d.identity.source).toMatch(/counted from the spawn of 2026-12-01 19:30 UTC/);
     expect(d.location).toMatchObject({ known: false });
-    expect(source([]).predicted('worldBoss', at('2026-10-24T18:00:00Z'), NOW)).toEqual({ identity: 'Azmodan' });
+    expect(source([]).predicted('worldBoss', at('2026-12-03T03:00:00Z'), NOW)).toEqual({ identity: 'Azmodan' });
   });
 
-  it('lights nothing on the radar from a predicted boss alone, double spawns included', () => {
-    expect(source([]).radarPredictions('worldBoss', at('2026-10-24T18:00:00Z'), NOW)).toEqual([]);
-    expect(source([]).radarPredictions('worldBoss', at('2026-10-25T01:00:00Z'), NOW)).toEqual([]);
+  it('lights nothing on the radar from a predicted boss alone; a double spawn\'s second boss is in Nahantu or Skovos', () => {
+    expect(source([]).radarPredictions('worldBoss', at('2026-12-02T23:30:00Z'), NOW)).toEqual([]);
+    // 03:00 on the 3rd brings a second boss in an expansion region: one of the two, not predicted.
+    expect(source([]).radarPredictions('worldBoss', at('2026-12-03T03:00:00Z'), NOW)).toEqual([
+      { region: 'nahantu', extra: true, possible: true, confidence: 'inferred' },
+      { region: 'skovos', extra: true, possible: true, confidence: 'inferred' },
+    ]);
   });
 
   it('shows the arena seen in game, and the boss seen instead of the prediction', () => {
-    const arenaOnly = source([sighting({ at: '2026-10-24T21:30:00Z', place: 'Saraan Caldera', region: 'dry_steppes' })]).details('worldBoss', occ('2026-10-24T21:30:00Z'), NOW);
+    const arenaOnly = source([sighting({ at: '2026-12-02T23:30:00Z', place: 'Saraan Caldera', region: 'dry_steppes' })]).details('worldBoss', occ('2026-12-02T23:30:00Z'), NOW);
     expect(arenaOnly.location).toMatchObject({ value: 'Saraan Caldera, Dry Steppes', basis: 'seen' });
-    expect(arenaOnly.identity).toMatchObject({ value: 'Azmodan', basis: 'predicted' });
-    const both = source([sighting({ at: '2026-10-24T18:00:00Z', boss: 'Ashava', place: 'Seared Basin', region: 'kehjistan' })]).details('worldBoss', occ('2026-10-24T18:00:00Z'), NOW);
-    expect(both.identity).toMatchObject({ value: 'Ashava', basis: 'seen' });
+    expect(arenaOnly.identity).toMatchObject({ value: 'Ashava', basis: 'predicted' });
+    const both = source([sighting({ at: '2026-12-02T23:30:00Z', boss: 'Avarice', place: 'Seared Basin', region: 'kehjistan' })]).details('worldBoss', occ('2026-12-02T23:30:00Z'), NOW);
+    expect(both.identity).toMatchObject({ value: 'Avarice', basis: 'seen' });
   });
 
   it("keeps a report about a spawn in the prediction's note, without showing it", () => {
-    const told = [sighting({ at: '2026-10-24T18:00:00Z', boss: 'Ashava', provenance: 'reported' })];
-    const d = source(told).details('worldBoss', occ('2026-10-24T18:00:00Z'), NOW);
-    expect(d.identity).toMatchObject({ value: 'Azmodan', basis: 'predicted' });
-    expect(d.identity?.known && d.identity.source).toMatch(/Reported to you, not checked in game: Ashava\.$/);
+    const told = [sighting({ at: '2026-12-02T23:30:00Z', boss: 'Avarice', provenance: 'reported' })];
+    const d = source(told).details('worldBoss', occ('2026-12-02T23:30:00Z'), NOW);
+    expect(d.identity).toMatchObject({ value: 'Ashava', basis: 'predicted' });
+    expect(d.identity?.known && d.identity.source).toMatch(/Reported to you, not checked in game: Avarice\.$/);
   });
 
   it("re-pins the boss order to the player's own boss sighting, not to a report, a shared record or an arena alone", () => {
-    // The pin says 18:00 is place 6 (Azmodan). Ashava seen there moves the cycle to the nearer
-    // Ashava place, 5, so 01:00 (two spawns on) is place 7, Azmodan, instead of place 0.
-    const mine = [sighting({ at: '2026-10-24T18:00:00Z', boss: 'Ashava' })];
-    expect(source(mine).predicted('worldBoss', at('2026-10-25T01:00:00Z'), NOW)).toEqual({ identity: 'Azmodan' });
-    expect(source([]).predicted('worldBoss', at('2026-10-25T01:00:00Z'), NOW)).toEqual({ identity: 'Wandering Death' });
-    const told = [sighting({ at: '2026-10-24T18:00:00Z', boss: 'Ashava', provenance: 'reported' })];
-    expect(source(told).predicted('worldBoss', at('2026-10-25T01:00:00Z'), NOW)).toEqual({ identity: 'Wandering Death' });
-    expect(source(mine, WORLD_BOSS_ROTATION, () => true).predicted('worldBoss', at('2026-10-25T01:00:00Z'), NOW)).toEqual({ identity: 'Wandering Death' });
-    const arena = [sighting({ at: '2026-10-24T18:00:00Z', place: 'Caen Adar', region: 'scosglen' })];
-    expect(source(arena).predicted('worldBoss', at('2026-10-25T01:00:00Z'), NOW)).toEqual({ identity: 'Wandering Death' });
+    // 23:30 is place 8 (Ashava). Avarice seen there moves the order to the nearer Avarice place, 6,
+    // so 03:00 on the 3rd (the next spawn) is place 7, Ashava, instead of place 9, Azmodan.
+    const mine = [sighting({ at: '2026-12-02T23:30:00Z', boss: 'Avarice' })];
+    const next = at('2026-12-03T03:00:00Z');
+    expect(source(mine).predicted('worldBoss', next, NOW)).toEqual({ identity: 'Ashava' });
+    expect(source([]).predicted('worldBoss', next, NOW)).toEqual({ identity: 'Azmodan' });
+    const told = [sighting({ at: '2026-12-02T23:30:00Z', boss: 'Avarice', provenance: 'reported' })];
+    expect(source(told).predicted('worldBoss', next, NOW)).toEqual({ identity: 'Azmodan' });
+    expect(source(mine, WORLD_BOSS_ROTATION, () => true).predicted('worldBoss', next, NOW)).toEqual({ identity: 'Azmodan' });
+    const arena = [sighting({ at: '2026-12-02T23:30:00Z', place: 'Caen Adar', region: 'scosglen' })];
+    expect(source(arena).predicted('worldBoss', next, NOW)).toEqual({ identity: 'Azmodan' });
   });
 
   it("never re-pins the boss order from a double spawn's second boss", () => {
-    // 01:00 on the 25th brings a second boss; one seen in Nahantu says nothing about the main order.
-    const second = [sighting({ at: '2026-10-25T01:00:00Z', boss: 'Ashava', place: 'The Cauldron', region: 'nahantu' })];
-    expect(source(second).predicted('worldBoss', at('2026-10-25T04:30:00Z'), NOW)).toEqual({ identity: 'Wandering Death' });
+    // 03:00 on the 3rd brings a second boss; one seen in Nahantu says nothing about the main order.
+    const second = [sighting({ at: '2026-12-03T03:00:00Z', boss: 'Wandering Death', place: 'The Cauldron', region: 'nahantu' })];
+    expect(source(second).predicted('worldBoss', at('2026-12-03T06:30:00Z'), NOW)).toEqual({ identity: 'Azmodan' });
   });
 
   it("would place a spawn, and a double spawn's second boss, if an arena order were ever in the data", () => {
@@ -210,24 +234,28 @@ describe('World Boss details and radar from the rotation', () => {
       second: { regions: ['nahantu', 'skovos'], pin: { startMs: at('2026-10-24T11:00:00Z'), position: 0 } },
     };
     const s = source([], withArenas);
-    // 01:00 on the 25th: place 0 of the cycle (Kehjistan here), and the double spawn after the 11:00 pin (Skovos).
-    expect(s.details('worldBoss', occ('2026-10-25T01:00:00Z'), NOW).location)
-      .toMatchObject({ value: "Seared Basin, Kehjistan; also Hatred's Mortar, Skovos", basis: 'predicted' });
-    expect(s.radarPredictions('worldBoss', at('2026-10-25T01:00:00Z'), NOW)).toEqual([
-      { region: 'kehjistan', boss: 'Wandering Death', confidence: 'inferred' },
-      { region: 'skovos', extra: true, confidence: 'inferred' },
+    // 03:00 on the 3rd: place 9 of the cycle (Scosglen here), and the 68th double spawn after the 11:00 pin (Nahantu).
+    expect(s.details('worldBoss', occ('2026-12-03T03:00:00Z'), NOW).location)
+      .toMatchObject({ value: 'Caen Adar, Scosglen; also The Cauldron, Nahantu', basis: 'predicted' });
+    expect(s.radarPredictions('worldBoss', at('2026-12-03T03:00:00Z'), NOW)).toEqual([
+      { region: 'scosglen', boss: 'Azmodan', confidence: 'inferred' },
+      { region: 'nahantu', extra: true, confidence: 'inferred' },
     ]);
   });
 
-  it('says Unknown, with the reason, once the pin has run out', () => {
+  it('keeps predicting with no end date, and a rotation with a hold says Unknown once it runs out', () => {
     const s = source([]);
-    const late = at('2026-11-01T00:00:00Z');
-    expect(s.details('worldBoss', occ('2026-11-01T00:30:00Z'), late).identity).toMatchObject({ known: false });
-    expect(s.rotationNote(late)).toMatchObject({ predicting: false });
-    expect(s.rotationNote(NOW)).toMatchObject({ predicting: true, untilMs: at('2026-10-31T14:30:00Z') });
+    // A spawn about six months on (1,250 spawns after the pin).
+    const far = WORLD_BOSS_ROTATION!.pin.startMs + 1250 * PERIOD;
+    const late = far - 30 * MIN;
+    expect(s.details('worldBoss', { index: 0, startMs: far, endMs: far }, late).identity).toMatchObject({ known: true, basis: 'predicted' });
+    expect(s.rotationNote(late)).toMatchObject({ predicting: true, untilMs: Infinity });
+    const held = source([], { ...WORLD_BOSS_ROTATION!, holdMs: 7 * DAY });
+    expect(held.details('worldBoss', occ('2026-12-09T00:30:00Z'), at('2026-12-09T00:00:00Z')).identity).toMatchObject({ known: false });
+    expect(held.rotationNote(at('2026-12-09T00:00:00Z'))).toMatchObject({ predicting: false, untilMs: at('2026-12-08T19:30:00Z') });
   });
 
   it('without a rotation, predicts no World Boss', () => {
-    expect(source([], null).predicted('worldBoss', at('2026-10-24T18:00:00Z'), NOW)).toEqual({});
+    expect(source([], null).predicted('worldBoss', at('2026-12-02T23:30:00Z'), NOW)).toEqual({});
   });
 });

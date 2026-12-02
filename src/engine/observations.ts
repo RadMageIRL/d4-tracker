@@ -206,6 +206,17 @@ export function merge(existing: Observation[], incoming: Observation[]): { merge
 /** A typed-in start can be off by a minute either way; allow two. */
 export const TIMING_TOLERANCE_MS = 2 * 60000;
 
+/**
+ * The schedule a sighting is checked against: one list for the whole event, or a choice per
+ * sighting (Season 16's two Helltides: a Nahantu sighting belongs to the Nahantu or Skovos one).
+ */
+export type SegmentsFor = Segment[] | ((o: Observation) => Segment[]);
+
+/** The segments one sighting is checked against. */
+export function segmentsFor(segs: SegmentsFor, o: Observation): Segment[] {
+  return typeof segs === 'function' ? segs(o) : segs;
+}
+
 export interface TimingResult {
   /** Sightings that could be checked. */
   checked: number;
@@ -228,10 +239,11 @@ export function offsetFromSchedule(segs: Segment[], t: number): number | null {
  * tolerance of a calculated start. A "during" sighting can only be checked for an event with a
  * known length (Helltide): it must fall inside a calculated window.
  */
-export function timingCheck(observations: Observation[], segs: Segment[], event: ObservedEvent): TimingResult {
+export function timingCheck(observations: Observation[], schedule: SegmentsFor, event: ObservedEvent): TimingResult {
   const result: TimingResult = { checked: 0, agree: 0, disagree: [], latestAt: null };
   for (const o of observations) {
     if (o.event !== event || o.timing === 'none' || !isSeen(o)) continue;
+    const segs = segmentsFor(schedule, o);
     const t = Date.parse(o.at);
     if (o.timing === 'start') {
       const off = offsetFromSchedule(segs, t);

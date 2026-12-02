@@ -3,7 +3,7 @@
   "events": [
     {
       "id": "helltide",
-      "name": "Base-game Helltide",
+      "name": "Helltide",
       "schedules": [
         {
           "from": null,
@@ -65,13 +65,45 @@
               }
             ]
           }
+        },
+        {
+          "track": "expansion",
+          "from": "2026-12-01T17:30:00Z",
+          "until": null,
+          "periodMinutes": 60,
+          "durationMinutes": 60,
+          "anchor": "2026-12-01T18:30:00Z",
+          "interval": {
+            "confidence": "confirmed",
+            "note": "Season 16 (patch 3.3.0): a Helltide in Nahantu or Skovos lasts the hour, offset by 30 minutes from the base-game one, with no gap before the next; the changeover at :30 was checked in game.",
+            "sources": [
+              {
+                "kind": "blizzard",
+                "title": "Advance the War Against Death in Season of Tyrael's Gambit (2026-11-24)",
+                "url": "https://news.blizzard.com/en-us/article/24316979/advance-the-war-against-death-in-season-of-tyraels-gambit",
+                "quote": "Another will be up in either Nahantu or Skovos, offset by 30 minutes. This ensures there will always be a Helltide up in one of those two regions."
+              }
+            ]
+          },
+          "phase": {
+            "confidence": "confirmed",
+            "note": "On the half hour, in UTC, for Nahantu or Skovos. The first is modeled at the Season 16 launch, 17:30 UTC on December 1, by the official schedule; that one was not observed.",
+            "sources": [
+              {
+                "kind": "blizzard",
+                "title": "Diablo IV patch 3.3.0 notes (2026-12-01)",
+                "url": "https://news.blizzard.com/en-us/article/24316980/diablo-iv-patch-notes",
+                "quote": "Helltides now start on the hour for base game zones and on the 30-minute mark in Nahantu/Skovos"
+              }
+            ]
+          }
         }
       ],
       "details": {
         "location": {
           "confidence": "unknown",
           "hint": "shown on the in-game map",
-          "reason": "Not predicted in Season 16: the region order fitted before it does not carry over to the new Helltide schedule, and no new order is established yet. The in-game map shows the region. Select the region on the radar and mark it, and it shows until this Helltide ends."
+          "reason": "Not predicted for this Helltide. The base-game Helltide's region is predicted from a region cycle (labeled Predicted); the Nahantu or Skovos Helltide's is not, because no order for it is known. The in-game map shows the region. Select the region on the radar and mark it, and it shows until this Helltide ends."
         }
       },
       "announcedChanges": [
@@ -88,8 +120,8 @@
           ]
         },
         {
-          "summary": "Season 16 has two Helltides at once. This timer is the base-game one (on the hour). The second, in Nahantu or Skovos, starts at :30 past each hour; its timer comes in v0.8.0.",
-          "effective": null,
+          "summary": "Season 16 has two Helltides at once: one in the base-game regions from the hour, one in Nahantu or Skovos from the half hour.",
+          "effective": "2026-12-01T17:30:00Z",
           "sources": [
             {
               "kind": "blizzard",
@@ -110,7 +142,7 @@
         {
           "field": "region",
           "confidence": "unknown",
-          "note": "Blizzard documents no order for Helltide regions. Not predicted in Season 16: the cycle fitted before it applies to the earlier schedule only."
+          "note": "Blizzard documents no order for Helltide regions. The base-game Helltide's region is predicted from a cycle pinned to a Season 16 Helltide; the Nahantu or Skovos Helltide's is not predicted."
         }
       ]
     },
@@ -157,7 +189,7 @@
         "identity": {
           "confidence": "unknown",
           "hint": "named in game before it spawns",
-          "reason": "Not predicted for this spawn: each pin of the World Boss rotation is used for a limited time, because the place in the order has shifted between weeks. The in-game map names the boss about an hour before the spawn; log it, and this card shows it and the rotation re-pins to it."
+          "reason": "Not predicted for this spawn. The in-game map names the boss about an hour before the spawn; log it, and this card shows it and the predicted order moves to fit it."
         },
         "location": {
           "confidence": "unknown",

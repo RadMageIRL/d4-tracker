@@ -4,6 +4,7 @@
 // reason). The checks run when the app is built and in the tests, so a malformed edit fails loudly
 // instead of showing wrong data.
 
+import { TRACK_IDS, type TrackId } from '../engine/events';
 import { MAX_CHANCE as MAX_ROTATION_CHANCE, MIN_REPEATS as MIN_ROTATION_REPEATS } from '../engine/observations';
 
 export type Confidence = 'confirmed' | 'inferred' | 'unknown';
@@ -50,6 +51,11 @@ export interface RotationClaim {
 }
 
 export interface ScheduleRecord {
+  /**
+   * Which concurrent schedule this is: absent means the base track. Only the Helltide has a second
+   * one ("expansion": Nahantu or Skovos, Season 16). Schedules may overlap only across tracks.
+   */
+  track?: TrackId;
   /** The schedule applies to starts in [from, until); null means open-ended. ISO UTC. */
   from: string | null;
   until: string | null;
@@ -170,10 +176,13 @@ export interface ChestSiteRecord extends SiteRecord {
   appliesFrom?: string;
 }
 
+export interface HelltideRegionGroup { regions: string[]; confidence: Confidence; note: string; sources: string[] }
+
 export interface LocationsFile {
   checkedOn: string;
   regions: RegionRecord[];
-  helltideRegions: { regions: string[]; confidence: Confidence; note: string; sources: string[] };
+  /** Which regions can host a Helltide, in groups that share a confidence and its sources. */
+  helltideRegions: HelltideRegionGroup[];
   worldBossArenas: SiteRecord[];
   legionSites: SiteRecord[];
   chestTypes: ChestTypeRecord[];
@@ -228,8 +237,11 @@ export interface WorldBossRotationRecord {
    */
   cycle: { boss: string; region?: string }[];
   pin: RotationPinRecord;
-  /** How many days after its pin a spawn is predicted. */
-  holdDays: number;
+  /**
+   * How many days after its pin a spawn is predicted, for an order that drifts; absent for one that
+   * does not (it is then predicted with no end date).
+   */
+  holdDays?: number;
   /** The second boss of a double spawn: the expansion regions it appears in, in turn. */
   second?: { regions: string[]; pin: RotationPinRecord };
   /** A few words on where it came from and how far to trust it. */
@@ -341,13 +353,22 @@ export function checkEvents(f: EventsFile): string[] {
       if (s.from && s.until && Date.parse(s.from) >= Date.parse(s.until)) p.add(w, 'from must be before until');
       checkClaim(p, `${w} interval`, s.interval);
       checkClaim(p, `${w} phase`, s.phase);
+      if (s.track !== undefined && !TRACK_IDS.includes(s.track)) p.add(w, `track must be one of ${TRACK_IDS.join(', ')} (or absent for base)`);
+      if (s.track === 'expansion' && e.id !== 'helltide') p.add(w, 'only the Helltide has an expansion track');
     });
-    // Schedules must not overlap: sorted by from, each until <= the next from.
-    const sorted = [...e.schedules].sort((a, b) => (a.from ? Date.parse(a.from) : -Infinity) - (b.from ? Date.parse(b.from) : -Infinity));
-    for (let i = 1; i < sorted.length; i++) {
-      const prev = sorted[i - 1]!;
-      const cur = sorted[i]!;
-      if (prev.until === null || cur.from === null || Date.parse(prev.until) > Date.parse(cur.from)) p.add(e.id, 'schedules overlap');
+    if (e.schedules.length && !e.schedules.some((s) => (s.track ?? 'base') === 'base')) p.add(e.id, 'needs a base-track schedule');
+    // Within a track, schedules must not overlap: sorted by from, each until <= the next from.
+    // Tracks run side by side, so schedules of different tracks may.
+    for (const track of TRACK_IDS) {
+      const sorted = e.schedules.filter((s) => (s.track ?? 'base') === track)
+        .sort((a, b) => (a.from ? Date.parse(a.from) : -Infinity) - (b.from ? Date.parse(b.from) : -Infinity));
+      for (let i = 1; i < sorted.length; i++) {
+        const prev = sorted[i - 1]!;
+        const cur = sorted[i]!;
+        if (prev.until === null || cur.from === null || Date.parse(prev.until) > Date.parse(cur.from)) {
+          p.add(track === 'base' ? e.id : `${e.id} ${track} track`, 'schedules overlap');
+        }
+      }
     }
     for (const d of [e.details.location, e.details.identity]) {
       if (d && (d.confidence !== 'unknown' || !d.reason || !d.hint)) p.add(e.id, 'details must be unknown with a hint and a reason (there is no live source)');
@@ -378,7 +399,8 @@ export function checkEvents(f: EventsFile): string[] {
       if (!(Number.isInteger(x.every) && x.every >= 2)) p.add(w, 'every must be a whole number of 2 or more');
       if (!isInstant(x.anchor)) p.add(w, 'anchor must be an ISO UTC instant');
       else {
-        const s = e.schedules.find((y) => (y.from === null || Date.parse(y.from) <= Date.parse(x.anchor)) && (y.until === null || Date.parse(x.anchor) < Date.parse(y.until)));
+        const s = e.schedules.find((y) => (y.track ?? 'base') === 'base'
+          && (y.from === null || Date.parse(y.from) <= Date.parse(x.anchor)) && (y.until === null || Date.parse(x.anchor) < Date.parse(y.until)));
         if (!s || (Date.parse(x.anchor) - Date.parse(s.anchor)) % (s.periodMinutes * 60000) !== 0) p.add(w, 'anchor must be one of the calculated starts');
       }
       checkClaim(p, w, x);
@@ -405,7 +427,21 @@ export function checkLocations(f: LocationsFile): string[] {
     for (const s of r.sources) if (!sourceIds.has(s)) p.add(r.id, `unknown source ${s}`);
     if (r.confidence === 'confirmed' && !confirmedOk(r.sources)) p.add(r.id, 'confirmed needs a Blizzard source or our own observation');
   }
-  for (const id of f.helltideRegions.regions) if (!regionIds.has(id)) p.add('helltideRegions', `unknown region ${id}`);
+  const hosts = new Set<string>();
+  for (const g of f.helltideRegions) {
+    const w = `helltideRegions ${g.regions.join(', ')}`;
+    if (!g.regions.length) p.add('helltideRegions', 'a group needs at least one region');
+    for (const id of g.regions) {
+      if (!regionIds.has(id)) p.add(w, `unknown region ${id}`);
+      if (hosts.has(id)) p.add(w, `${id} is in more than one group`);
+      hosts.add(id);
+    }
+    if (!CONFIDENCES.includes(g.confidence)) p.add(w, 'bad confidence');
+    if (!g.note) p.add(w, 'needs a note');
+    for (const id of g.sources) if (!sourceIds.has(id)) p.add(w, `unknown source ${id}`);
+    if (g.confidence !== 'unknown' && !g.sources.length) p.add(w, 'needs a source');
+    if (g.confidence === 'confirmed' && !confirmedOk(g.sources)) p.add(w, 'confirmed needs a Blizzard source or our own observation');
+  }
   const typeIds = new Set<string>();
   for (const c of f.chestTypes) {
     const w = `chestType ${c.id}`;
@@ -495,7 +531,7 @@ export function checkRotations(f: RotationsFile, events: EventsFile, locations: 
       if (s.region !== undefined && !base.has(s.region)) p.add(`${w} step ${i}`, `${s.region} is not a base-game region (the main spawn is in one)`);
     });
     position(wb.pin, wb.cycle.length, `${w} pin`);
-    if (!Number.isInteger(wb.holdDays) || wb.holdDays < 1 || wb.holdDays > 28) p.add(w, 'holdDays must be 1 to 28');
+    if (wb.holdDays !== undefined && (!Number.isInteger(wb.holdDays) || wb.holdDays < 1 || wb.holdDays > 28)) p.add(w, 'holdDays must be 1 to 28');
     if (wb.second) {
       const r = wb.second.regions;
       if (!r.length || new Set(r).size !== r.length || r.some((x) => !expansion.has(x))) p.add(`${w} second`, 'regions must be distinct expansion region ids');

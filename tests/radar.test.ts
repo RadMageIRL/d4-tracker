@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Observation } from '../src/engine/observations';
-import { radarLights, summaryLines, type RadarInput, type RadarLight, type RadarPrediction } from '../src/engine/radar';
+import { radarLights, type RadarInput, type RadarLight, type RadarPrediction } from '../src/engine/radar';
 import { always } from '../src/engine/segments';
 
 const MIN = 60000;
@@ -136,22 +136,6 @@ describe('World Boss and Legion markers', () => {
     expect(summary(lights('2026-10-24T10:40:00Z', [ashava], { predict }))).toEqual([['scosglen', 'seen', false], ['skovos', 'predicted', true]]);
     const second = seen({ event: 'worldBoss', at: '2026-10-24T11:00:00Z', boss: 'Avarice', place: 'The Cauldron' });
     expect(summary(lights('2026-10-24T10:40:00Z', [second], { predict }))).toEqual([['nahantu', 'seen', true], ['kehjistan', 'predicted', false]]);
-  });
-});
-
-describe('the phone summary', () => {
-  const L = (kind: RadarLight['kind'], region: string, startIso: string, extra = false): RadarLight =>
-    ({ kind, region, startMs: T(startIso), untilMs: T(startIso) + 10 * MIN, basis: 'seen', confidence: 'confirmed', ...(extra ? { extra } : {}) });
-
-  it('has one line per event type, Helltide then World Boss then Legion, and leaves out what is not lit', () => {
-    const lines = summaryLines([L('legion', 'scosglen', '2026-10-24T10:45:00Z'), L('helltide', 'hawezar', '2026-10-24T10:00:00Z'), L('helltide', 'nahantu', '2026-10-24T10:00:00Z')]);
-    expect(lines.map((l) => [l.kind, l.lights.map((x) => x.region)])).toEqual([['helltide', ['hawezar', 'nahantu']], ['legion', ['scosglen']]]);
-    expect(summaryLines([])).toEqual([]);
-  });
-
-  it('lists the main World Boss before the second one of a double spawn', () => {
-    const lines = summaryLines([L('worldBoss', 'nahantu', '2026-10-24T11:00:00Z', true), L('worldBoss', 'kehjistan', '2026-10-24T11:00:00Z')]);
-    expect(lines[0]!.lights.map((x) => x.region)).toEqual(['kehjistan', 'nahantu']);
   });
 });
 

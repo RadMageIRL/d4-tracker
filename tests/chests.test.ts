@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artHash, chestSpots, chestState, observedHelltideRegions, spotKey, type ChestTypeInfo, type SharedSpot } from '../src/engine/chests';
+import { chestSpots, chestState, observedHelltideRegions, spotKey, type ChestTypeInfo, type SharedSpot } from '../src/engine/chests';
 import type { Observation } from '../src/engine/observations';
 import { always } from '../src/engine/segments';
 
@@ -114,13 +114,5 @@ describe('the Helltide regions seen in this Helltide', () => {
   it('calls a region seen once you saw it, even if it was reported first', () => {
     const list = [region(hour + 1 * MIN, { provenance: 'reported' }), region(hour + 4 * MIN)];
     expect(observedHelltideRegions(list, helltide, hour + 10 * MIN)).toEqual([{ region: 'hawezar', basis: 'seen' }]);
-  });
-});
-
-describe('drawing fingerprints', () => {
-  it('are 8 hex digits, the same for the same drawing and different for another', () => {
-    expect(artHash('<svg/>')).toMatch(/^[0-9a-f]{8}$/);
-    expect(artHash('<svg/>')).toBe(artHash('<svg/>'));
-    expect(artHash('<svg/>')).not.toBe(artHash('<svg />'));
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_DATA } from '../src/data';
 import { ATLAS_ART } from '../src/data/atlas-art';
+import { BIOME } from '../src/data/atlas-layout';
 
 const ids = MAP_DATA.regions.map((r) => r.id);
 
@@ -22,12 +23,15 @@ describe('map data', () => {
     expect([...arenas].sort()).toEqual([...ids].sort());
   });
 
-  it('has an original local SVG for the overview and every region', () => {
-    expect(Object.keys(ATLAS_ART).sort()).toEqual(['dry_steppes', 'fractured_peaks', 'hawezar', 'kehjistan', 'nahantu', 'sanctuary', 'scosglen', 'skovos']);
-    for (const svg of Object.values(ATLAS_ART)) {
-      expect(svg).toMatch(/<svg/);
-      expect(svg).not.toMatch(/<(script|image|foreignObject)\b|\b(?:href|src)=["']https?:/i);
-    }
+  it('has one original local SVG, the overview, small, with nothing from outside', () => {
+    expect(Object.keys(ATLAS_ART)).toEqual(['sanctuary']);
+    const svg = ATLAS_ART.sanctuary!;
+    expect(svg).toMatch(/<svg/);
+    expect(svg).not.toMatch(/<(script|image|foreignObject)\b|\b(?:href|src)=["']https?:/i);
+    expect(svg.length).toBeLessThan(10000);
+    // The drawing gives the coastline the regions are clipped to, and every texture they use.
+    expect(svg).toMatch(/<clipPath id="atlas-coast">/);
+    for (const b of new Set(Object.values(BIOME))) expect(svg).toContain(`id="bio-${b}"`);
   });
 
   it('keeps places without supported display coordinates in the list', () => {

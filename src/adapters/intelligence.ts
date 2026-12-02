@@ -11,7 +11,7 @@
 // Two things run side by side and are kept apart: a Helltide in a base-game region and one in an
 // expansion region, and every fourth World Boss's second boss in an expansion arena.
 
-import type { EventDetails, EventKind } from '../engine/events';
+import type { EventDetails, EventKind, TrackId } from '../engine/events';
 import { known, unknown, type Fact } from '../engine/facts';
 import { isSeen, occurrenceOf, type Observation } from '../engine/observations';
 import {
@@ -29,6 +29,8 @@ export interface IntelligenceInput {
   /** Shared and local sightings together. */
   sightings: () => Observation[];
   segments: (kind: EventKind) => Segment[];
+  /** Another track's segments (the Helltide's Nahantu or Skovos one, Season 16); undefined when the event has none. */
+  trackSegments?: (kind: EventKind, track: TrackId) => Segment[] | undefined;
   registered: RegisteredRule[];
   /** Season starts and other moments an order may reset. */
   boundaries: number[];
@@ -41,14 +43,21 @@ export interface IntelligenceInput {
   isShared?: (o: Observation) => boolean;
   /** The World Boss rotation (data/rotations.json); without it no World Boss is predicted. */
   rotation?: Rotation;
-  /** Double spawns: every how many spawns, and whether a start brings one. */
-  extra?: { every: number; has: (startMs: number) => boolean };
+  /** Double spawns: every how many spawns, whether a start brings one, and how sure that rule is. */
+  extra?: { every: number; has: (startMs: number) => boolean; confidence?: 'confirmed' | 'inferred' };
   /** The Helltide region cycles (data/rotations.json); without them Helltide regions come from sightings. */
   helltideCycles?: { base?: Cycle; expansion?: Cycle };
   /** The Legion's site groups and their cycle (data/rotations.json); without them, sightings only. */
   legionGroups?: { groups: Record<string, string[]>; cycle: Cycle };
   /** The expansion-region Legion's site order (data/rotations.json); without it, none is predicted. */
   legionExpansion?: { cycle: Cycle; caveats: Record<string, string> };
+}
+
+/** One track's view of the sightings: its schedule, its kind of region. */
+interface TrackScope {
+  segments: Segment[];
+  include: (o: Observation) => boolean;
+  series: TrackId;
 }
 
 export interface ModelSpec {
@@ -82,7 +91,7 @@ interface RotationCall {
 
 export class IntelligenceDetailsSource implements DetailsSource {
   readonly id = 'intelligence';
-  readonly label = 'your own sightings, and the orders they bear out (none until enough are logged)';
+  readonly label = 'your own sightings, and the repeating orders in the tracker\'s data, shown as Predicted';
   private cache = new Map<EventKind, { key: unknown[]; models: Models }>();
   private rotationCache: { key: unknown; rotation: Rotation | null } | null = null;
   private specList: Record<EventKind, ModelSpec[]>;
@@ -307,21 +316,43 @@ export class IntelligenceDetailsSource implements DetailsSource {
    * What the trusted orders (Inferred or Confirmed) say about an occurrence, as raw ids for the
    * event radar. A predicted boss without a predicted place gives no region, so it lights nothing.
    */
-  radarPredictions(kind: EventKind, startMs: number, nowMs: number): RadarPrediction[] {
+  radarPredictions(kind: EventKind, startMs: number, nowMs: number, track?: TrackId): RadarPrediction[] {
+    // The second World Boss of a double spawn is in an expansion region; which one is not predicted.
+    const secondPossible = (): RadarPrediction[] => (this.input.extra?.has(startMs)
+      ? [...this.expansionRegions].map((region) => ({ region, extra: true, possible: true, confidence: this.input.extra!.confidence ?? 'inferred' }))
+      : []);
     if (kind === 'worldBoss' && this.input.rotation) {
       const r = this.rotationAt(startMs);
       return [
         // Only a predicted arena places a spawn; a predicted boss alone lights nothing.
         ...(r?.main?.region ? [{ region: r.main.region, boss: r.main.boss, confidence: 'inferred' as const }] : []),
-        ...(r?.second ? [{ region: r.second, extra: true, confidence: 'inferred' as const }] : []),
+        ...(r?.second ? [{ region: r.second, extra: true, confidence: 'inferred' as const }] : secondPossible()),
       ];
+    }
+    // Season 16's Nahantu or Skovos Helltide: Blizzard names the two regions; which one is not predicted.
+    if (kind === 'helltide' && track === 'expansion') {
+      return [...this.expansionRegions].map((region) => ({ region, possible: true, confidence: 'confirmed' as const }));
     }
     if (kind === 'helltide' && this.input.helltideCycles?.base) {
       const c = this.helltideAt(startMs);
-      return [c?.base, c?.expansion].filter((r): r is string => !!r).map((region) => ({ region, confidence: 'inferred' as const }));
+      const regions = track === 'base' ? [c?.base] : [c?.base, c?.expansion];
+      return regions.filter((r): r is string => !!r).map((region) => ({ region, confidence: 'inferred' as const }));
     }
-    // A group of possible Legion sites names no one place, so it lights nothing.
-    if (kind === 'legion' && this.input.legionGroups) return [];
+    if (kind === 'legion' && this.input.legionGroups) {
+      // The base-game Legion: one of its group's sites, so each of their regions is possible. The
+      // expansion Legion: its site predicted on its own.
+      const sites = this.legionGroupAt(startMs) ?? [];
+      const byRegion = new Map<string, string[]>();
+      for (const site of sites) {
+        const region = this.placeRegion('legion', site);
+        if (region) byRegion.set(region, [...(byRegion.get(region) ?? []), site]);
+      }
+      const x = this.legionExpansionAt(startMs);
+      return [
+        ...[...byRegion].map(([region, names]) => ({ region, possible: true, label: names.join(' or '), confidence: 'inferred' as const })),
+        ...(x ? [{ place: x.place, confidence: 'inferred' as const }] : []),
+      ];
+    }
     const m = this.models(kind, nowMs);
     const trusted = (key: string): { v: string; confidence: 'confirmed' | 'inferred' } | null => {
       const model = m[key];
@@ -367,12 +398,25 @@ export class IntelligenceDetailsSource implements DetailsSource {
   }
 
   /**
+   * The details of one track's occurrence. For the Helltide's two Season 16 tracks, only sightings
+   * of that track's regions count (base-game regions, or Nahantu and Skovos), matched against that
+   * track's own schedule, so each row of the card shows its own Helltide. Without tracks, the same
+   * as details().
+   */
+  trackDetails(kind: EventKind, track: TrackId, occurrence: Occurrence | null, nowMs: number): EventDetails {
+    const segments = this.input.trackSegments?.(kind, track);
+    if (kind !== 'helltide' || !segments) return this.details(kind, occurrence, nowMs);
+    const include = (o: Observation) => !!o.region && (this.expansionRegions.has(o.region) ? 'expansion' : 'base') === track;
+    return this.details(kind, occurrence, nowMs, { segments, include, series: track });
+  }
+
+  /**
    * The card's details for one occurrence. They follow the same rule as the event radar, so the
    * card and the map tell the same story: a value is shown only when it was seen in game (by the
    * player, for this occurrence) or predicted by an order the sightings bore out (labeled). The
    * player's own unchecked reports appear only as a hint ("reported: ..., not checked").
    */
-  details(kind: EventKind, occurrence: Occurrence | null, nowMs: number): EventDetails {
+  details(kind: EventKind, occurrence: Occurrence | null, nowMs: number, scope?: TrackScope): EventDetails {
     const r = this.input.reasons[kind];
     const fallbackLocation = unknown(r.location.reason, r.location.hint);
     const fallbackIdentity = r.identity ? unknown(r.identity.reason, r.identity.hint) : undefined;
@@ -383,7 +427,7 @@ export class IntelligenceDetailsSource implements DetailsSource {
     // Unchecked records that are research, not news, are left out entirely: a third-party
     // prediction (showing it would relay another tracker's prediction) and any report in the
     // shared data (it would reach every visitor).
-    const here = observedAt(this.input.sightings(), this.input.segments(kind), kind, occurrence.startMs)
+    const here = observedAt(this.input.sightings().filter((o) => !scope || scope.include(o)), scope?.segments ?? this.input.segments(kind), kind, occurrence.startMs)
       .filter((o) => isSeen(o) || (!o.thirdParty && !this.input.isShared?.(o)));
     const regionOf = (o: Observation) => (o.region ? this.regionName(o.region) : undefined);
     const distinct = (values: (string | undefined)[]) => [...new Set(values.filter((v): v is string => !!v))];
@@ -420,7 +464,7 @@ export class IntelligenceDetailsSource implements DetailsSource {
         // A Helltide seen in game wins for its kind (base-game or expansion); the other stays predicted.
         const c = this.helltideAt(occurrence.startMs);
         const seenKinds = new Set(sorted.filter((o) => isSeen(o) && o.region).map((o) => (this.expansionRegions.has(o.region!) ? 'expansion' : 'base')));
-        const predicted = c ? [seenKinds.has('base') ? null : c.base, seenKinds.has('expansion') ? null : c.expansion]
+        const predicted = c ? [seenKinds.has('base') || scope?.series === 'expansion' ? null : c.base, seenKinds.has('expansion') || scope?.series === 'base' ? null : c.expansion]
           .filter((r): r is string => !!r).map((r) => this.regionName(r)) : [];
         const source = c ? `Predicted from the Helltide region cycle, pinned to the Helltide of ${new Date(c.pinMs).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '';
         if (g.fact && predicted.length) return { location: known(`${g.fact.value} (seen); ${predicted.join(' and ')} (predicted)`, `${g.fact.source}. ${source}.`) };
@@ -480,7 +524,7 @@ export class IntelligenceDetailsSource implements DetailsSource {
       const r = this.rotationAt(occurrence.startMs);
       const pinned = r ? new Date(r.pinMs).toISOString().slice(0, 16).replace('T', ' ') : '';
       const fromRotation = (value: string | undefined) =>
-        (value ? known(value, `Predicted from the World Boss rotation, pinned to the spawn of ${pinned} UTC`, 'predicted', 'inferred') : null);
+        (value ? known(value, `Predicted from the World Boss order, counted from the spawn of ${pinned} UTC`, 'predicted', 'inferred') : null);
       const place = p.location ? (p.second ? `${p.location}; also ${p.second}` : p.location) : p.second ? `also ${p.second}` : undefined;
       const location = orElse(both(where), fromRotation(place), fallbackLocation);
       const identity = fallbackIdentity ? orElse(both((o) => o.boss), fromRotation(p.identity), fallbackIdentity) : undefined;

@@ -25,7 +25,7 @@ describe('defaults', () => {
     expect(d.theme).toBe('dark');
     expect(d.compact).toBe(false);
     expect(Object.values(d.cards).every(Boolean)).toBe(true);
-    expect(d.reminders).toEqual({ worldBoss: [], legion: [], helltide: [] });
+    expect(d.reminders).toEqual({ worldBoss: [], legion: [], helltide: [], helltideExpansion: [] });
     expect(d.systemNotifications).toBe(false);
     expect(d.title).toBe('next');
     expect(d.cards.sightings).toBe(true);
@@ -53,6 +53,15 @@ describe('sanitize', () => {
     expect(p.reminders.worldBoss).toEqual([15, 5]);
     expect(p.reminders.legion).toEqual([10, 5]);
     expect(p.reminders.helltide).toEqual([15, 0]);
+    expect(sanitize({ reminders: { helltideExpansion: [10, 3, 0, 10] } }).reminders.helltideExpansion).toEqual([10, 0]);
+  });
+
+  it('loads reminders saved before Season 16 as they were, with none for the Nahantu or Skovos Helltide', () => {
+    // What v0.7.9 saved: three events, the Helltide meaning the base-game one.
+    const saved = { reminders: { worldBoss: [15], legion: [5], helltide: [10, 0] }, starred: { helltide: true } };
+    const p = sanitize(JSON.parse(JSON.stringify(saved)));
+    expect(p.reminders).toEqual({ worldBoss: [15], legion: [5], helltide: [10, 0], helltideExpansion: [] });
+    expect(p.starred.helltide).toBe(true);
   });
 
   it('keeps the reminder sound off and nothing marked done by default; a done mark must be a start time', () => {

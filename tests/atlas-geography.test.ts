@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_DATA } from '../src/data';
-import { OVERVIEW_LAYOUT, OVERVIEW_VIEWBOX } from '../src/data/atlas-layout';
+import { ATLAS_ART } from '../src/data/atlas-art';
+import { CONTINENT_REGIONS, OVERVIEW_LAYOUT, OVERVIEW_VIEWBOX } from '../src/data/atlas-layout';
 
 // The overview is a schematic, but where regions sit relative to each other must match what
 // published sources say (each quote checked in the saved page, 2026-10-24). SVG y grows downward:
@@ -103,5 +104,49 @@ describe('where the regions sit, by the sources', () => {
   it('Skovos is islands off Nahantu\'s western coast ("off the western coast of Nahantu", Maxroll 2026)', () => {
     expect(westOf('skovos', 'nahantu')).toBe(true);
     expect(polygons(at('skovos').d).length).toBeGreaterThan(1);
+  });
+});
+
+describe('the drawing (v0.8.0): one partition inside one coastline', () => {
+  // The coastline the continent regions are clipped to: the end point of each curve segment of
+  // #atlas-coastline in the drawing (the hand-placed points the spline runs through).
+  const coastD = /id="atlas-coastline" d="([^"]+)"/.exec(ATLAS_ART.sanctuary!)![1]!;
+  const coast: [number, number][] = coastD.split(/[MCZ]/).filter((s) => s.trim()).map((seg) => {
+    const n = seg.trim().split(/[\s,]+/).map(Number);
+    return [n[n.length - 2]!, n[n.length - 1]!];
+  });
+  const key = ([a, b]: [number, number], [c, d]: [number, number]) => (a < c || (a === c && b < d) ? `${a},${b}-${c},${d}` : `${c},${d}-${a},${b}`);
+
+  it('lists the six continent regions apart from the islands', () => {
+    expect([...CONTINENT_REGIONS].sort()).toEqual(CONTINENT.slice().sort());
+    expect(coast.length).toBeGreaterThan(20);
+  });
+
+  it('puts every continent label inside the coastline, and Skovos\'s outside it', () => {
+    for (const id of CONTINENT) expect(inside([at(id).x, at(id).y], coast)).toBe(true);
+    expect(inside([at('skovos').x, at('skovos').y], coast)).toBe(false);
+    for (const island of polygons(at('skovos').d)) for (const p of island) expect(inside(p, coast)).toBe(false);
+  });
+
+  it('leaves no gap: every border on land is shared by exactly two regions, point for point', () => {
+    const owners = new Map<string, string[]>();
+    for (const id of CONTINENT) {
+      const pts = polygons(at(id).d)[0]!;
+      pts.forEach((p, i) => {
+        const q = pts[(i + 1) % pts.length]!;
+        // An edge out at sea is cut away by the coast; one with its middle on land is a border.
+        if (!inside([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], coast)) return;
+        owners.set(key(p, q), [...(owners.get(key(p, q)) ?? []), id]);
+      });
+    }
+    const unshared = [...owners].filter(([, ids]) => ids.length !== 2);
+    expect(unshared).toEqual([]);
+    // Every continent region has a land border with at least one other.
+    for (const id of CONTINENT) expect([...owners.values()].some((ids) => ids.includes(id))).toBe(true);
+  });
+
+  it('has Nahantu share a border with Hawezar, from Nahantu\'s north-east', () => {
+    const shared = [...polygons(at('nahantu').d)[0]!.entries()].filter(([, p]) => polygons(at('hawezar').d)[0]!.some((q) => q[0] === p[0] && q[1] === p[1]));
+    expect(shared.length).toBeGreaterThanOrEqual(2);
   });
 });

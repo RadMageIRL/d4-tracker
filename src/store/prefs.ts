@@ -12,8 +12,6 @@ const KEY = 'prefs';
 export type Theme = 'dark' | 'light';
 export type ZoneChoice = 'local' | 'utc';
 export type CardId = 'helltide' | 'worldBoss' | 'legion' | 'map' | 'season' | 'sightings';
-export type LayerId = 'regions' | 'worldBoss' | 'legion' | 'waypoint' | 'helltide' | 'chests';
-export type ConfidenceId = 'confirmed' | 'inferred' | 'unknown';
 /** Any: chest marks from both realms count; otherwise only that realm's (and those with none noted). */
 export type RealmChoice = 'any' | 'seasonal' | 'eternal';
 export type RadarId = 'helltide' | 'worldBoss' | 'legion';
@@ -30,12 +28,18 @@ export const COMING_UP_HOURS: Record<ComingUpChoice, readonly number[]> = {
 /** How many minutes before a spawn the event radar shows it. */
 export const RADAR_LEADS = { worldBoss: [15, 30, 60], legion: [5, 10, 15] } as const;
 
-/** The lead times offered for each event, in minutes (0 = when it starts). */
+/**
+ * The lead times offered for each event, in minutes (0 = when it starts). `helltide` is the
+ * base-game Helltide (every Helltide before Season 16); `helltideExpansion` the Nahantu or Skovos
+ * one that runs beside it from Season 16, chosen on its own (none by default).
+ */
 export const REMINDER_CHOICES = {
   worldBoss: [15, 10, 5],
   legion: [15, 10, 5],
   helltide: [15, 10, 5, 0],
+  helltideExpansion: [15, 10, 5, 0],
 } as const;
+export type ReminderKey = keyof typeof REMINDER_CHOICES;
 
 /** The events a player can mark done: spawns with a single start and no known window. */
 export type DoneKind = 'worldBoss' | 'legion';
@@ -43,13 +47,12 @@ export const DONE_KINDS: DoneKind[] = ['worldBoss', 'legion'];
 
 export interface Prefs {
   cards: Record<CardId, boolean>;
-  layers: Record<LayerId, boolean>;
   compact: boolean;
   theme: Theme;
   clock: ClockStyle;
   zone: ZoneChoice;
   /** Chosen lead times per event; empty means no reminder. */
-  reminders: { worldBoss: number[]; legion: number[]; helltide: number[] };
+  reminders: Record<ReminderKey, number[]>;
   /** The player asked for system notifications (the browser's permission is separate). */
   systemNotifications: boolean;
   /** A short chime with each reminder. */
@@ -58,9 +61,7 @@ export interface Prefs {
   done: Record<DoneKind, number | null>;
   /** What the browser tab title counts down to. */
   title: TitleChoice;
-  /** Which confidence levels the atlas shows. */
-  confidences: Record<ConfidenceId, boolean>;
-  /** The realm the player plays: chest marks from the other realm are not shown as active. */
+  /** The realm last chosen in the sightings form, offered there again. */
   realm: RealmChoice;
   /** Which events the event radar shows. */
   radar: Record<RadarId, boolean>;
@@ -76,23 +77,19 @@ export interface Prefs {
 }
 
 export const CARD_IDS: CardId[] = ['helltide', 'worldBoss', 'legion', 'map', 'season', 'sightings'];
-export const LAYER_IDS: LayerId[] = ['regions', 'worldBoss', 'legion', 'waypoint', 'helltide', 'chests'];
-export const CONFIDENCE_IDS: ConfidenceId[] = ['confirmed', 'inferred', 'unknown'];
 
 export function defaultPrefs(): Prefs {
   return {
     cards: { helltide: true, worldBoss: true, legion: true, map: true, season: true, sightings: true },
-    layers: { regions: true, worldBoss: true, legion: true, waypoint: true, helltide: true, chests: true },
     compact: false,
     theme: 'dark',
     clock: 'auto',
     zone: 'local',
-    reminders: { worldBoss: [], legion: [], helltide: [] },
+    reminders: { worldBoss: [], legion: [], helltide: [], helltideExpansion: [] },
     systemNotifications: false,
     reminderSound: false,
     done: { worldBoss: null, legion: null },
     title: 'next',
-    confidences: { confirmed: true, inferred: true, unknown: true },
     realm: 'any',
     radar: { helltide: true, worldBoss: true, legion: true },
     radarLead: { worldBoss: 30, legion: 10 },
@@ -127,9 +124,7 @@ export function sanitize(raw: unknown): Prefs {
   const d = defaultPrefs();
   if (!isRecord(raw)) return d;
   const cards = isRecord(raw.cards) ? raw.cards : {};
-  const layers = isRecord(raw.layers) ? raw.layers : {};
   const rem = isRecord(raw.reminders) ? raw.reminders : {};
-  const conf = isRecord(raw.confidences) ? raw.confidences : {};
   const radar = isRecord(raw.radar) ? raw.radar : {};
   const lead = isRecord(raw.radarLead) ? raw.radarLead : {};
   const pickLead = (v: unknown, allowed: readonly number[], fallback: number) => (typeof v === 'number' && allowed.includes(v) ? v : fallback);
@@ -139,7 +134,6 @@ export function sanitize(raw: unknown): Prefs {
   const pickStart = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
   return {
     cards: Object.fromEntries(CARD_IDS.map((id) => [id, pickBool(cards[id], d.cards[id])])) as Prefs['cards'],
-    layers: Object.fromEntries(LAYER_IDS.map((id) => [id, pickBool(layers[id], d.layers[id])])) as Prefs['layers'],
     compact: pickBool(raw.compact, d.compact),
     theme: pickOne(raw.theme, ['dark', 'light'] as const, d.theme),
     clock: pickOne(raw.clock, ['auto', '12h', '24h'] as const, d.clock),
@@ -148,12 +142,13 @@ export function sanitize(raw: unknown): Prefs {
       worldBoss: pickLeads(rem.worldBoss, REMINDER_CHOICES.worldBoss),
       legion: pickLeads(rem.legion, REMINDER_CHOICES.legion),
       helltide: pickLeads(rem.helltide, REMINDER_CHOICES.helltide),
+      // Added in v0.8.0: a preference saved before it has none, so nothing new fires after an upgrade.
+      helltideExpansion: pickLeads(rem.helltideExpansion, REMINDER_CHOICES.helltideExpansion),
     },
     systemNotifications: pickBool(raw.systemNotifications, d.systemNotifications),
     reminderSound: pickBool(raw.reminderSound, d.reminderSound),
     done: { worldBoss: pickStart(done.worldBoss), legion: pickStart(done.legion) },
     title: pickOne(raw.title, TITLE_CHOICES, d.title),
-    confidences: Object.fromEntries(CONFIDENCE_IDS.map((id) => [id, pickBool(conf[id], d.confidences[id])])) as Prefs['confidences'],
     realm: pickOne(raw.realm, ['any', 'seasonal', 'eternal'] as const, d.realm),
     radar: Object.fromEntries(RADAR_IDS.map((id) => [id, pickBool(radar[id], d.radar[id])])) as Prefs['radar'],
     radarLead: {

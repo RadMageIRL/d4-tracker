@@ -2,7 +2,7 @@
 
 import type { Claim, Confidence } from '../data/schema';
 import { agoWords, clockTime, countdown, dayLabel, spanWords, type ClockStyle } from '../engine/format';
-import type { EventDetails, EventKind, EventStatus, TimedSegment } from '../engine/events';
+import { hasConcurrentTracks, type EventDetails, type EventKind, type EventStatus, type TimedSegment, type TrackId, type TrackStatus } from '../engine/events';
 import type { Fact } from '../engine/facts';
 import { h, nodes, s, setText } from './dom';
 
@@ -92,6 +92,21 @@ interface FactRow {
   hint: HTMLElement;
 }
 
+/** One track's row on a card with concurrent tracks: its own countdown, end time, bar and region. */
+interface TrackRow {
+  id: TrackId;
+  el: HTMLElement;
+  big: HTMLElement;
+  sub: HTMLElement;
+  bar: HTMLElement;
+  lastProgress: number;
+  region: FactRow;
+}
+
+const CONFIDENCE_ORDER: Confidence[] = ['confirmed', 'inferred', 'unknown'];
+/** The less certain of two confidences: a badge for several tracks claims no more than the weakest. */
+const weaker = (a: Confidence, b: Confidence): Confidence => (CONFIDENCE_ORDER.indexOf(a) >= CONFIDENCE_ORDER.indexOf(b) ? a : b);
+
 /** Show or hide a whole row, its label included. */
 function showRow(row: FactRow, on: boolean): void {
   row.dd.hidden = !on;
@@ -154,6 +169,11 @@ export class EventCard {
     h('span', {}, ''));
   private bar = h('span', {});
   private lastProgress = 0;
+  private headline: HTMLElement;
+  private mainBar: HTMLElement;
+  /** Concurrent tracks (the Helltide's two in Season 16), one row each, shown instead of the headline. */
+  private trackRows: TrackRow[] = [];
+  private trackBox = h('div', { class: 'tracks', hidden: true });
   private dl = h('dl', { class: 'facts' });
   private nextRow: FactRow;
   private lastRow: FactRow | null;
@@ -183,7 +203,8 @@ export class EventCard {
   private aboutKey = '';
 
   constructor(private kind: EventKind, title: string,
-    opts: { identity: boolean; instant: boolean; extra: boolean; onLog: () => void; onDone?: (done: boolean) => void; onStar: (starred: boolean) => void }) {
+    opts: { identity: boolean; instant: boolean; extra: boolean; onLog: () => void; onDone?: (done: boolean) => void; onStar: (starred: boolean) => void;
+      tracks?: { id: TrackId; label: string }[] }) {
     const headId = `card-${kind}`;
     this.star = h('button', { class: 'star-btn', type: 'button', 'aria-pressed': 'false', 'aria-label': `Star ${title}`,
       title: 'Star: list it under Starred in Coming up' }, '☆');
@@ -201,10 +222,28 @@ export class EventCard {
     this.extraRow = opts.extra ? factRow(this.dl, 'Also') : null;
     this.logLink = h('button', { class: 'link log-link', type: 'button' }, 'Log a sighting');
     this.logLink.addEventListener('click', opts.onLog);
+    this.headline = h('div', {}, this.big, this.bigLabel, this.mapHint);
+    this.mainBar = h('div', { class: 'progress', 'aria-hidden': 'true' }, this.bar);
+    for (const tr of opts.tracks ?? []) {
+      const big = h('span', { class: 'track-big' });
+      const sub = h('span', { class: 'track-sub' });
+      const bar = h('span', {});
+      // Not .facts: the card's own facts list stays the one .facts in the card.
+      const dl = h('dl', { class: 'track-facts' });
+      const region = factRow(dl, WORDS[kind].locationLabel);
+      const el = h('section', { class: 'track', 'data-track': tr.id, 'aria-label': `${title}: ${tr.label}` },
+        h('div', { class: 'track-label' }, tr.label),
+        h('div', { class: 'track-line' }, big, sub),
+        h('div', { class: 'progress', 'aria-hidden': 'true' }, bar),
+        dl);
+      this.trackRows.push({ id: tr.id, el, big, sub, bar, lastProgress: 0, region });
+      this.trackBox.append(el);
+    }
     this.el = h('article', { class: 'panel event', 'data-kind': kind, 'aria-labelledby': headId },
       h('div', { class: 'event-head' }, h('h2', { id: headId }, title), this.star, this.pill),
-      h('div', {}, this.big, this.bigLabel, this.mapHint),
-      h('div', { class: 'progress', 'aria-hidden': 'true' }, this.bar),
+      this.headline,
+      this.mainBar,
+      this.trackBox,
       this.dl,
       this.list,
       this.predictionsBox,
@@ -228,9 +267,19 @@ export class EventCard {
     setText(this.star, extras.starred ? '★' : '☆');
     this.star.classList.toggle('on', extras.starred);
     this.star.setAttribute('aria-pressed', String(extras.starred));
-    this.el.classList.toggle('is-active', st.phase === 'active');
-    this.el.classList.toggle('is-next', extras.isNext && st.phase !== 'active');
-    if (st.phase === 'unknown' || !st.next) {
+    // Concurrent tracks (the Helltide's two, Season 16): a row each instead of the one headline.
+    const multi = this.trackRows.length > 0 && hasConcurrentTracks(st);
+    const active = multi ? st.tracks!.some((x) => x.phase === 'active') : st.phase === 'active';
+    this.headline.hidden = multi;
+    this.mainBar.hidden = multi;
+    this.trackBox.hidden = !multi;
+    this.list.hidden = multi;
+    showRow(this.nextRow, !multi);
+    this.el.classList.toggle('is-active', active);
+    this.el.classList.toggle('is-next', extras.isNext && !active);
+    if (multi) {
+      this.updateTracks(st.tracks!, ctx);
+    } else if (st.phase === 'unknown' || !st.next) {
       setText(this.pill, 'Unavailable');
       this.pill.className = 'pill';
       setText(this.big, '--:--');
@@ -279,7 +328,7 @@ export class EventCard {
     this.showCandidates(st.details.candidates, st.details.also, st.details.alsoPredicted, st.details.alsoOther);
     // Nothing known yet: the row waits until there is (the reason is under About this card).
     if (this.identityRow) showRow(this.identityRow, !!st.details.identity?.known);
-    showRow(this.locationRow, st.details.location.known || !!st.details.candidates?.length);
+    showRow(this.locationRow, !multi && (st.details.location.known || !!st.details.candidates?.length));
     if (this.extraRow) {
       const x = extras.extra;
       for (const el of [this.extraRow.dd, this.extraRow.dd.previousElementSibling as HTMLElement]) el.hidden = !x;
@@ -297,11 +346,38 @@ export class EventCard {
     const predicted = st.later.flatMap((o, i) => (extras.laterPredictions[i] ? [`${when(o.startMs, ctx)} · ${extras.laterPredictions[i]}`] : []));
     const shown = [...this.predictions.children].map((li) => li.textContent);
     if (shown.join('|') !== predicted.join('|')) this.predictions.replaceChildren(...predicted.map((t) => h('li', {}, t)));
-    this.predictionsBox.hidden = !predicted.length;
+    this.predictionsBox.hidden = multi || !predicted.length;
 
     setText(this.notice, def.notice ?? '');
     this.notice.hidden = !def.notice;
     this.renderTrust(st, extras);
+  }
+
+  /** Each track's row: its own countdown, end time, bar and region (shown once known). */
+  private updateTracks(tracks: TrackStatus[], ctx: ViewContext): void {
+    const anyActive = tracks.some((x) => x.phase === 'active');
+    setText(this.pill, anyActive ? 'Active' : 'Next');
+    this.pill.className = anyActive ? 'pill live' : 'pill';
+    for (const row of this.trackRows) {
+      const t = tracks.find((x) => x.id === row.id);
+      const on = !!t && t.segment !== null && t.phase !== 'unknown' && !!t.next;
+      row.el.hidden = !on;
+      if (!t || !on) continue;
+      if (t.phase === 'active' && t.active && t.msLeft !== null) {
+        setText(row.big, countdown(t.msLeft));
+        setText(row.sub, `left · ends ${when(t.active.endMs, ctx)}`);
+      } else {
+        setText(row.big, countdown(t.msToNext ?? 0));
+        setText(row.sub, `until it ${WORDS[this.kind].starts} · ${when(t.next!.startMs, ctx)}`);
+      }
+      const p = t.progress ?? 0;
+      row.bar.style.transition = p < row.lastProgress ? 'none' : '';
+      row.bar.style.width = `${(p * 100).toFixed(2)}%`;
+      row.lastProgress = p;
+      const where = t.details?.location;
+      showFact(row.region, where);
+      showRow(row.region, !!where?.known);
+    }
   }
 
   /** The candidate sites in place of a one-line location: "6 candidates · predicted" (four base-game,
@@ -336,25 +412,33 @@ export class EventCard {
 
   private renderTrust(st: EventStatus, extras: CardExtras): void {
     const seg: TimedSegment | null = st.segment;
+    // With concurrent tracks the badges claim no more than the weakest track; About lists each.
+    const tracks = this.trackRows.length && hasConcurrentTracks(st)
+      ? st.tracks!.filter((x) => x.segment).map((x) => ({ label: x.label, seg: x.segment! })) : null;
+    const segs = tracks ?? (seg ? [{ label: '', seg }] : []);
+    const intervalConf = segs.map((x) => x.seg.interval.confidence).reduce(weaker, 'confirmed');
+    const phaseConf = segs.map((x) => x.seg.phase.confidence).reduce(weaker, 'confirmed');
     const stale = extras.checkedDaysAgo > STALE_DAYS;
     const unknowns = [st.details.identity, st.details.location].filter((f): f is Fact<string> & { known: false } => !!f && !f.known);
-    const key = [seg?.interval.confidence, seg?.phase.confidence, extras.checkedDaysAgo, extras.sightings, extras.anchorProgress,
+    const key = [segs.map((x) => `${x.label}${x.seg.interval.confidence}${x.seg.phase.confidence}`).join('|'), extras.checkedDaysAgo, extras.sightings, extras.anchorProgress,
       unknowns.map((u) => u.reason).join('|'), extras.orders.map((o) => `${o.confidence}${o.text}`).join('|')].join('#');
     const trusted = extras.orders.filter((o) => o.confidence !== 'unknown' && !o.aboutOnly);
     if (key === this.aboutKey) return;
     this.aboutKey = key;
     const ago = extras.checkedDaysAgo <= 0 ? 'today' : `${extras.checkedDaysAgo} ${extras.checkedDaysAgo === 1 ? 'day' : 'days'} ago`;
     this.trust.replaceChildren(...nodes(
-      seg ? badge('Interval', seg.interval.confidence) : null,
-      seg ? badge('Start time', seg.phase.confidence) : null,
+      segs.length ? badge('Interval', intervalConf) : null,
+      segs.length ? badge('Start time', phaseConf) : null,
       ...trusted.map((o) => badge(o.label, o.confidence, o.status)),
       h('span', { class: stale ? 'checked stale' : 'checked' }, `Checked ${ago}`),
       this.logLink,
     ));
     const phaseExtra = seg && seg.phase.confidence !== 'confirmed' ? extras.anchorProgress : null;
     this.about.replaceChildren(...nodes(
-      seg ? claimBlock('Interval', seg.interval, null) : null,
-      seg ? claimBlock('Start time', seg.phase, phaseExtra) : null,
+      ...segs.flatMap((x) => [
+        claimBlock(x.label ? `${x.label} interval` : 'Interval', x.seg.interval, null),
+        claimBlock(x.label ? `${x.label} start time` : 'Start time', x.seg.phase, x.label && x.label !== segs[0]!.label ? null : phaseExtra),
+      ]),
       extras.sightings ? h('p', { class: 'claim' }, `In-game sightings: ${extras.sightings}`) : null,
       unknowns.length ? h('div', { class: 'claim' }, h('p', {}, badge('Location', 'unknown')),
         ...unknowns.map((u) => h('p', { class: 'source' }, u.reason))) : null,

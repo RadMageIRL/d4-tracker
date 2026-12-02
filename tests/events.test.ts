@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OfflineDetailsSource } from '../src/adapters/offline-details';
-import { DETAIL_REASONS, eventDefinitions } from '../src/data';
+import { DETAIL_REASONS, eventDefinitions, EVENTS as EVENTS_FILE } from '../src/data';
 import { eventStatus, type EventDefinition, type EventKind } from '../src/engine/events';
 import type { PeriodicSchedule } from '../src/engine/schedule';
 
@@ -115,12 +115,10 @@ describe('Season 16: the base-game Helltide lasts the whole hour', () => {
     expect(at(top + 10 * MIN).later.map((o) => o.startMs)).toEqual([2, 3, 4].map((h) => top + h * 60 * MIN));
   });
 
-  it('says on the card that the Nahantu or Skovos Helltide at :30 is not timed yet', () => {
-    const notice = def('helltide').notice ?? '';
-    expect(notice).toMatch(/two Helltides/);
-    expect(notice).toMatch(/Nahantu or Skovos, starts at :30/);
-    expect(notice).toMatch(/v0\.8\.0/);
-    expect(notice).not.toMatch(/PTR|not announced/);
+  it('carries no notice now that both Season 16 Helltides are timed (the interim one is retired)', () => {
+    expect(def('helltide').notice).toBeNull();
+    const changes = EVENTS_FILE.events.find((e) => e.id === 'helltide')!.announcedChanges;
+    expect(changes.every((c) => c.effective === '2026-12-01T17:30:00Z')).toBe(true);
   });
 });
 

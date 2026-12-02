@@ -1,7 +1,10 @@
 {
-  "checkedOn": "2026-10-24",
+  "checkedOn": "2026-12-02",
   "worldBoss": {
     "cycle": [
+      { "boss": "Ashava" },
+      { "boss": "Azmodan" },
+      { "boss": "Azmodan" },
       { "boss": "Wandering Death" },
       { "boss": "Wandering Death" },
       { "boss": "Avarice" },
@@ -9,40 +12,40 @@
       { "boss": "Ashava" },
       { "boss": "Ashava" },
       { "boss": "Azmodan" },
-      { "boss": "Azmodan" }
+      { "boss": "Azmodan" },
+      { "boss": "Wandering Death" },
+      { "boss": "Wandering Death" },
+      { "boss": "Avarice" },
+      { "boss": "Ashava" }
     ],
-    "pin": { "start": "2026-10-24T14:30:00Z", "position": 5 },
-    "holdDays": 7,
-    "basis": "Predicted, not confirmed: Blizzard documents no order. The 8-spawn boss order community trackers publish, pinned to a spawn checked in game. First-hand reports show the place in the order shifting between weeks, so each pin is used for 7 days. Which arena a spawn uses is not predicted: no arena order holds in tracker records, and every boss is seen in every region. The second boss of a double spawn is not predicted either.",
+    "pin": { "start": "2026-12-01T19:30:00Z", "position": 0 },
+    "basis": "Predicted, not confirmed: Blizzard documents no order. The boss changes in a fixed order (Wandering Death, Avarice, Ashava, Azmodan) on a clock of its own, every 6 hours 33 minutes 45 seconds, so most bosses come twice in a row and one Avarice in every 15 spawns comes once. The order repeats every 15 spawns and does not drift, so it is predicted with no end date. Fitted to a community tracker's published bosses (404 of 440 spawns, September to December 2026) and checked against first-hand player reports it was not fitted to (13 of 17 fit). Known misses: one in-game check (November 20) and three player reports. Which arena a spawn uses is not predicted, nor is the second boss of a double spawn.",
     "sources": [
       {
         "kind": "community",
-        "title": "The 8-spawn World Boss order community trackers publish (read 2026-10-23 and 2026-10-24)"
+        "title": "A community tracker's published World Boss names, archived every few minutes from September to December 2026 (read 2026-12-02); the order fits 404 of 440 spawns"
       },
       {
-        "kind": "observation",
-        "title": "A World Boss spawn checked in game, used as the pin"
+        "kind": "community",
+        "title": "First-hand player reports of World Boss spawns with their times, not used for the fit (17 reports, 13 fit)"
       }
     ]
   },
   "helltide": {
     "base": {
       "cycle": ["fractured_peaks", "scosglen", "dry_steppes", "kehjistan", "hawezar"],
-      "pin": { "start": "2026-04-29T19:00:00Z", "position": 3 }
+      "pin": { "start": "2026-12-02T03:00:00Z", "position": 3 }
     },
-    "expansion": {
-      "cycle": ["skovos", null, "nahantu", null],
-      "pin": { "start": "2026-04-29T20:00:00Z", "position": 0 }
-    },
-    "basis": "Predicted, not confirmed: Blizzard documents no order. The base-game Helltide moves one region along this cycle every hour: community trackers' records of the current region fit it in every recorded hour since 2026-04-29 19:00 UTC (2,083 hours across two season starts, never the same region twice in a row). The expansion Helltide's region (Skovos, none, Nahantu, none, by the hour) is the hourly pattern one tracker uses, with fewer checks behind it.",
+    "basis": "Predicted, not confirmed: Blizzard documents no order. The base-game Helltide moves one region along this cycle every hour. The order held in community tracker records of every recorded hour from 2026-04-29 to 2026-11-30 (over 2,000 hours, across two season starts). Season 16 (patch 3.3.0) moved its place in the cycle, so the cycle is pinned to a Season 16 Helltide a player reported from in game (Kehjistan, 2026-12-02 03:00 UTC). The Nahantu or Skovos Helltide's region is not predicted: no order for it is known.",
     "sources": [
       {
         "kind": "community",
-        "title": "Community tracker records of the current Helltide region, every recorded hour from 2026-03-18 to 2026-10-24 (read 2026-10-24); from 2026-04-29 19:00 UTC each one fits the cycle"
+        "title": "Community tracker records of the current Helltide region, every recorded hour from 2026-03-18 to 2026-11-30 (read 2026-10-24 and 2026-12-02); from 2026-04-29 19:00 UTC each one fits the cycle"
       },
       {
         "kind": "community",
-        "title": "The hourly expansion Helltide pattern a community tracker uses (read 2026-10-24)"
+        "title": "A player's first-hand report from a base-game Helltide in Kehjistan, Blizzard forums, 2026-12-02 03:28 UTC",
+        "url": "https://us.forums.blizzard.com/en/d4/t/273290/1"
       }
     ]
   },

@@ -104,8 +104,12 @@ describe('the Legion card from the site groups', () => {
     expect(d.location.known && d.location.source).toMatch(/Reported to you, not checked in game: Norgoi Vigil, Dry Steppes\.$/);
   });
 
-  it('lights nothing on the radar: a group names no one place', () => {
-    expect(source([]).radarPredictions('legion', at('2026-10-24T19:55:00Z'), NOW)).toEqual([]);
+  it('lights the regions of the group on the radar as possible, never one site as predicted', () => {
+    expect(source([]).radarPredictions('legion', at('2026-10-24T19:55:00Z'), NOW)).toEqual([
+      { region: 'hawezar', possible: true, label: "Haunted Wreckage or Crusader's Monument", confidence: 'inferred' },
+      { region: 'dry_steppes', possible: true, label: 'Norgoi Vigil or Temple of Rot', confidence: 'inferred' },
+    ]);
+    expect(source([], { groups: false }).radarPredictions('legion', at('2026-10-24T19:55:00Z'), NOW)).toEqual([]);
   });
 
   it('lists a later Legion by its group\'s regions', () => {
@@ -163,8 +167,13 @@ describe('the Legion card from the site groups', () => {
     expect(source([]).predicted('legion', at('2026-10-25T00:55:00Z'), NOW)).toEqual({ location: '6 candidates: Hawezar, Dry Steppes; also Pirate Invasion, Skovos' });
   });
 
-  it('still lights nothing on the radar with the expansion order in the data', () => {
-    for (const t of ['2026-10-24T23:40:00Z', '2026-10-25T00:30:00Z']) expect(source([]).radarPredictions('legion', at(t), NOW)).toEqual([]);
+  it('lights the predicted expansion site on the radar, beside the possible regions of the group', () => {
+    const p = source([]).radarPredictions('legion', at('2026-10-24T23:40:00Z'), NOW);
+    expect(p.filter((x) => !x.possible)).toEqual([{ place: 'Siege of Chakhir Ruins', confidence: 'inferred' }]);
+    expect(p.filter((x) => x.possible).map((x) => [x.region, x.label])).toEqual([
+      ['fractured_peaks', 'Kor Dragan'], ['scosglen', 'Carrowcrest Ruins'], ['kehjistan', 'Dilapidated Aqueducts or Alcarnus'],
+    ]);
+    expect(source([], { expansion: false }).radarPredictions('legion', at('2026-10-24T23:40:00Z'), NOW).every((x) => x.possible)).toBe(true);
   });
 
   it('predicts no expansion site before its pin, off the Legion grid, under a new schedule, or without the order', () => {

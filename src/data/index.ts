@@ -7,7 +7,9 @@ import observationsJson from '../../data/observations.json';
 import rotationsJson from '../../data/rotations.json';
 import seasonsJson from '../../data/seasons.json';
 import type { DetailReasons } from '../adapters/offline-details';
-import type { EventDefinition, EventKind, TimedSegment } from '../engine/events';
+import {
+  sightingSegments, TRACK_IDS, TRACK_LABELS, trackOfSighting, trackSegmentsOf, type EventDefinition, type EventKind, type TimedSegment, type TrackId,
+} from '../engine/events';
 import { parseFile, type Observation, type ObservedEvent } from '../engine/observations';
 import type { RegisteredRule } from '../engine/prediction';
 import type { Cycle, Rotation } from '../engine/rotation';
@@ -30,7 +32,8 @@ const wb = ROTATIONS.worldBoss;
 export const WORLD_BOSS_ROTATION: Rotation | undefined = wb && {
   cycle: wb.cycle,
   pin: { startMs: Date.parse(wb.pin.start), position: wb.pin.position },
-  holdMs: wb.holdDays * DAY_MS,
+  // An order that does not drift has no hold: it is predicted with no end date.
+  holdMs: wb.holdDays === undefined ? Infinity : wb.holdDays * DAY_MS,
   ...(wb.second ? { second: { regions: wb.second.regions, pin: { startMs: Date.parse(wb.second.pin.start), position: wb.second.pin.position } } } : {}),
 };
 
@@ -91,12 +94,18 @@ const instant = (iso: string | null, fallback: number) => (iso === null ? fallba
  */
 export function crossCheck(events: EventsFile, sightings: Observation[]): string[] {
   const out: string[] = [];
+  const seriesOf = (region: string): TrackId => (LOCATIONS.regions.find((r) => r.id === region)?.release === 'base' ? 'base' : 'expansion');
   for (const def of eventDefinitions(events)) {
-    const ev = anchorEvidence(sightings, def.segments, def.kind);
+    // Each sighting against its own track's schedule (a Nahantu Helltide against the :30 one).
+    const ev = anchorEvidence(sightings, sightingSegments(def, seriesOf), def.kind);
     if (ev.disagreeing) out.push(`${def.kind}: ${ev.disagreeing} shared sighting(s) disagree with the schedule; fix the record or the anchor`);
+    const trackEvidence = (track: TrackId) => (def.tracks
+      ? anchorEvidence(sightings.filter((o) => trackOfSighting(def, o, seriesOf) === track), trackSegmentsOf(def, track), def.kind)
+      : ev);
     const e = events.events.find((x) => x.id === def.kind)!;
     e.schedules.forEach((s, i) => {
       const byBlizzard = s.phase.sources.some((x) => x.kind === 'blizzard');
+      const ev = trackEvidence(s.track ?? 'base');
       if (s.phase.confidence === 'confirmed' && !byBlizzard && !ev.qualifies) {
         out.push(`${def.kind} schedule ${i} phase: confirmed by sightings needs ${MIN_MATCHING} matching starts on ${MIN_DAYS} days (have ${ev.matching} on ${ev.days.length})`);
       }
@@ -107,14 +116,9 @@ export function crossCheck(events: EventsFile, sightings: Observation[]): string
 
 /** The event definitions the schedule source serves. */
 export function eventDefinitions(file: EventsFile = EVENTS): EventDefinition[] {
-  return file.events.map((e) => ({
-    kind: e.id,
-    name: e.name,
-    checkedOn: file.checkedOn,
-    notice: e.announcedChanges.find((c) => c.effective === null)?.summary ?? null,
-    roster: e.roster,
-    ...(e.extraSpawn ? { extra: { every: e.extraSpawn.every, anchorMs: Date.parse(e.extraSpawn.anchor), claim: e.extraSpawn } } : {}),
-    segments: e.schedules
+  return file.events.map((e) => {
+    const segmentsOf = (track: TrackId): TimedSegment[] => e.schedules
+      .filter((s) => (s.track ?? 'base') === track)
       .map((s): TimedSegment => ({
         fromMs: instant(s.from, -Infinity),
         untilMs: instant(s.until, Infinity),
@@ -122,8 +126,23 @@ export function eventDefinitions(file: EventsFile = EVENTS): EventDefinition[] {
         interval: s.interval,
         phase: s.phase,
       }))
-      .sort((a, b) => a.fromMs - b.fromMs),
-  }));
+      .sort((a, b) => a.fromMs - b.fromMs);
+    const segments = segmentsOf('base');
+    // Every track the data has, the base one first; a single-track event gets none.
+    const ids = TRACK_IDS.filter((t) => e.schedules.some((s) => (s.track ?? 'base') === t));
+    return {
+      kind: e.id,
+      name: e.name,
+      checkedOn: file.checkedOn,
+      notice: e.announcedChanges.find((c) => c.effective === null)?.summary ?? null,
+      roster: e.roster,
+      ...(e.extraSpawn ? { extra: { every: e.extraSpawn.every, anchorMs: Date.parse(e.extraSpawn.anchor), claim: e.extraSpawn } } : {}),
+      segments,
+      ...(ids.length > 1
+        ? { tracks: ids.map((t) => ({ id: t, label: TRACK_LABELS[t], segments: t === 'base' ? segments : segmentsOf(t) })) }
+        : {}),
+    };
+  });
 }
 
 export const DETAIL_REASONS: DetailReasons = Object.fromEntries(EVENTS.events.map((e) => [e.id, {
@@ -148,20 +167,20 @@ function sourceText(ids: string[]): string {
   return ids.map((id) => LOCATIONS.sources[id]).filter((s): s is Source => !!s).map((s) => s.title).join('; ');
 }
 
-const CONFIDENCE_WORD = { confirmed: 'Confirmed', inferred: 'Inferred', unknown: 'Unknown' } as const;
-
 function buildMap(): MapData {
-  const ht = LOCATIONS.helltideRegions;
+  const hostGroup = (id: string) => LOCATIONS.helltideRegions.find((g) => g.regions.includes(id));
   const regions: MapRegion[] = LOCATIONS.regions.map((r) => ({
     id: r.id,
     name: r.name,
     note: r.release === 'base' ? 'Base game region.' : `${r.release} region.`,
     waypoints: r.waypoints,
     waypointSource: sourceText(r.sources),
-    helltide: ht.regions.includes(r.id),
-    helltideNote: `${CONFIDENCE_WORD[ht.confidence]}: can host a Helltide. ${r.release === 'base'
+    helltide: !!hostGroup(r.id),
+    // The panel states the mechanic plainly; how sure the data is, and its sources, stay in
+    // data/locations.json (helltideRegions).
+    helltideNote: `Can host a Helltide. ${r.release === 'base'
       ? 'In Season 16 (patch 3.3.0), base-game Helltides start on the hour and last the whole hour.'
-      : 'Needs the expansion. In Season 16 (patch 3.3.0), its Helltides start at :30 past each hour; the Helltide card does not time them yet.'}`,
+      : 'Needs the expansion. In Season 16 (patch 3.3.0), a Helltide runs in Nahantu or Skovos from :30 past each hour, for the whole hour.'}`,
     terrain: ({ fractured_peaks: 'snowbound highlands', scosglen: 'rainy coast and forest', dry_steppes: 'wind-carved grassland', kehjistan: 'desert and salt coast', hawezar: 'wetlands and swamp', nahantu: 'dense jungle', skovos: 'rocky island' } as Record<string, string>)[r.id] ?? 'Sanctuary',
   }));
   const markers: MapMarker[] = [
@@ -182,8 +201,7 @@ function buildMap(): MapData {
     })),
   ];
   return {
-    banner: 'Regional event overview. Locations are approximate; use the in-game map for navigation.',
-    intro: 'A region lights when its event is seen in game or predicted (labeled Predicted). Unlit means not known yet, never "nothing there". Select a region for its events, places and chest spots, or to mark the Helltide there.',
+    banner: 'An overview, not a navigation map: a region lights when its event is seen in game, predicted, or narrowed to a few regions. Use the in-game map to travel.',
     regions,
     markers,
   };

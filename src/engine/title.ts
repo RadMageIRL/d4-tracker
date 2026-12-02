@@ -5,7 +5,7 @@
 // The main window keeps the page's own title while it is in view: that is the title search engines
 // and bookmarks take, and the countdowns are on the page itself. The pop-out always counts down.
 
-import type { EventKind, EventStatus } from './events';
+import { hasConcurrentTracks, nextChange, type EventKind, type EventStatus } from './events';
 import { countdown, spanWords } from './format';
 
 export type TitleChoice = 'next' | EventKind | 'off';
@@ -13,11 +13,19 @@ export const TITLE_CHOICES: TitleChoice[] = ['next', 'helltide', 'worldBoss', 'l
 
 export const APP_TITLE = 'Diablo IV Tracker';
 
+/**
+ * Time to the event's next change: its next start, or with concurrent tracks (Season 16's two
+ * Helltides) the next changeover of either track.
+ */
+function msToChange(st: EventStatus): number | null {
+  return hasConcurrentTracks(st) ? nextChange(st)?.msTo ?? null : st.msToNext;
+}
+
 function pick(statuses: EventStatus[], choice: TitleChoice): EventStatus | null {
-  const known = statuses.filter((s) => s.phase !== 'unknown' && s.msToNext !== null);
+  const known = statuses.filter((s) => s.phase !== 'unknown' && msToChange(s) !== null);
   if (choice === 'off') return null;
   if (choice !== 'next') return known.find((s) => s.kind === choice) ?? null;
-  return known.reduce<EventStatus | null>((best, s) => (!best || s.msToNext! < best.msToNext! ? s : best), null);
+  return known.reduce<EventStatus | null>((best, s) => (!best || msToChange(s)! < msToChange(best)! ? s : best), null);
 }
 
 /**
@@ -27,11 +35,13 @@ function pick(statuses: EventStatus[], choice: TitleChoice): EventStatus | null 
 export function tabTitle(statuses: EventStatus[], choice: TitleChoice, visible: boolean): string {
   const st = pick(statuses, choice);
   if (!st) return APP_TITLE;
-  // A chosen Helltide that is running counts down its time left.
-  if (choice === 'helltide' && st.phase === 'active' && st.msLeft !== null) {
-    return `${st.name} ${visible ? countdown(st.msLeft) : spanWords(st.msLeft)} left - ${APP_TITLE}`;
+  // A chosen Helltide that is running counts down its time left; with two at once, to the next
+  // changeover of either.
+  const left = hasConcurrentTracks(st) ? msToChange(st) : st.phase === 'active' ? st.msLeft : null;
+  if (choice === 'helltide' && left !== null) {
+    return `${st.name} ${visible ? countdown(left) : spanWords(left)} left - ${APP_TITLE}`;
   }
-  const ms = st.msToNext!;
+  const ms = msToChange(st)!;
   return `${st.name} ${visible ? countdown(ms) : `in ${spanWords(ms)}`} - ${APP_TITLE}`;
 }
 

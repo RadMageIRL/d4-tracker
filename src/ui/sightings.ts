@@ -8,9 +8,8 @@ import type { EventKind } from '../engine/events';
 import { calendarDate, clockTime } from '../engine/format';
 import {
   cleanObservation, isSeen, merge, newId, parseFile, timingCheck, toFile,
-  TIMING_TOLERANCE_MS, type ArtPosition, type Observation, type ObservedEvent, type Realm, type Timing,
+  TIMING_TOLERANCE_MS, type Observation, type ObservedEvent, type Realm, type SegmentsFor, type Timing,
 } from '../engine/observations';
-import type { Segment } from '../engine/segments';
 import { anchorEvidence, anchorProgress } from '../engine/verification';
 import { badge, type OrderNote, type ViewContext } from './cards';
 import { h, nodes } from './dom';
@@ -27,7 +26,8 @@ export interface SightingsHooks {
   shared: Observation[];
   /** Shared and local together, without duplicates. */
   all: () => Observation[];
-  segments: (kind: EventKind) => Segment[];
+  /** The schedule a sighting is checked against (its own Helltide track's, from Season 16). */
+  segments: (kind: EventKind) => SegmentsFor;
   regions: RegionRecord[];
   bosses: string[];
   places: (event: ObservedEvent) => string[];
@@ -48,13 +48,12 @@ export interface FormPreset {
   region?: string;
   place?: string;
   chest?: string;
-  pos?: ArtPosition;
   /** A short line saying what the form was opened for. */
   intro?: string;
 }
 
 /** One line for an event card: what the player's sightings say about its start times. */
-export function timingSummary(list: Observation[], segs: Segment[], event: ObservedEvent): string | null {
+export function timingSummary(list: Observation[], segs: SegmentsFor, event: ObservedEvent): string | null {
   const t = timingCheck(list, segs, event);
   if (!t.checked) return null;
   if (!t.disagree.length) return `${t.agree} of ${t.checked} agree with the schedule (within ${TIMING_TOLERANCE_MS / 60000} min).`;
@@ -300,7 +299,6 @@ export class SightingsPanel {
         h('label', { class: 'check' }, hardcore, ' Hardcore')),
       h('label', { class: 'check' }, mine, ' I saw this myself in game (untick for something someone told you)'),
       h('label', { class: 'field' }, 'Note', note),
-      preset.pos ? h('p', { class: 'help' }, 'Placed on the atlas drawing where you clicked.') : null,
       error,
       h('div', { class: 'options' }, save, cancel),
     );
@@ -326,7 +324,6 @@ export class SightingsPanel {
         realm: r,
         hardcore: hardcore.checked ? true : undefined,
         provenance: mine.checked ? undefined : 'reported',
-        pos: e === 'helltideChest' ? preset.pos : undefined,
         note: note.value || undefined,
         recordedAt: new Date().toISOString(),
       };

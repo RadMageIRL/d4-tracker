@@ -105,11 +105,21 @@ const text = (sel) => `(document.querySelector(${JSON.stringify(sel)})?.textCont
 const PAGE_TITLE = 'Diablo IV Tracker - Helltide, World Boss and Legion Timers | RadMage Labs';
 const CANONICAL = 'https://radmagelabs.com/d4/';
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-/** Select a region on the radar (its events), then open its places and chest spots. */
+/** Select a region on the radar: its panel lists its events, its places (opened) and its chest spots. */
 async function openPlaces(page, name) {
   await page.eval(`[...document.querySelectorAll('.atlas-region')].find(x => x.getAttribute('aria-label').startsWith('${name}')).dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
-  await page.eval(`[...document.querySelectorAll('.map-info button')].find(b => b.textContent === 'Places and chest spots').click()`);
+  await page.eval(`document.querySelector('.map-info details.places')?.setAttribute('open', '')`);
 }
+const selectRegion = (page, id) => page.eval(`document.querySelector('.atlas-region[data-region="${id}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+/** The regions a Helltide lights, with how: "nahantu:possible,scosglen:predicted". */
+const litRegions = (page) => page.eval("[...document.querySelectorAll('.region-lit')].map(g => g.dataset.region + ':' + g.getAttribute('class').split('helltide-')[1]).sort().join(',')");
+/** The event lines on the drawing: "legion:skovos:predicted:pulse". */
+const mapRows = (page) => page.eval("[...document.querySelectorAll('.radar-row')].map(t => [t.classList[1], t.dataset.region, t.classList[2], t.classList.contains('pulse') ? 'pulse' : ''].filter(Boolean).join(':')).sort().join(',')");
+/** The radar's status strip, a row per event: "helltide/base: Scosglen Predicted | ...". */
+const stripText = (page) => page.eval("[...document.querySelectorAll('.strip-row')].map(r => r.dataset.kind + (r.dataset.track ? '/' + r.dataset.track : '') + ': ' + r.querySelector('.strip-where').textContent).join(' | ')");
+const seed = (list) => `localStorage.setItem('d4-tracker:v1:observations', ${JSON.stringify(JSON.stringify(list))});`;
+const row = (kind, label) => `([...document.querySelectorAll('.event[data-kind="${kind}"] .facts dt')].find(d => d.textContent === '${label}')?.nextElementSibling?.textContent ?? '')`;
+const advance = (page, ms) => page.eval(`(() => { const prev = Date.now; Date.now = () => prev() + ${ms}; })()`);
 // The shared sightings in data/ grow as real ones are added, so expectations are computed from them.
 const SHARED = JSON.parse(readFileSync(new URL('../data/observations.json', import.meta.url), 'utf8')).observations;
 const sharedStarts = (event) => SHARED.filter((o) => o.event === event && o.timing === 'start' && o.provenance !== 'reported')
@@ -145,7 +155,7 @@ try {
     check('world boss last spawn 14:30 UTC, about 30 min ago', /2:30\s?PM \((29|30) min ago\)/.test(lastWb), lastWb);
     const unknowns = await page.eval(`[...document.querySelectorAll('.facts dd.unknown')].map(d => d.firstChild.textContent)`);
     const shownUnknowns = await page.eval(`[...document.querySelectorAll('.facts dd.unknown')].filter(d => d.checkVisibility()).length`);
-    check('no Unknown row is shown: the World Boss arena row waits out of sight', unknowns.length === 1 && shownUnknowns === 0
+    check('no Unknown row is shown: the World Boss arena row waits out of sight', unknowns.length >= 1 && shownUnknowns === 0
       && await page.eval(`[...document.querySelectorAll('.event[data-kind="worldBoss"] .facts dt')].find(d => d.textContent === 'Location').hidden`), `${JSON.stringify(unknowns)} shown ${shownUnknowns}`);
     const legionBox = await page.eval(`(() => { const d = document.querySelector('.event[data-kind="legion"] details.candidates'); if (!d) return null;
       const li = [...d.querySelectorAll('li')]; return { open: d.open, summary: d.querySelector('summary').textContent, items: li.map(x => x.textContent).join(' | '),
@@ -155,23 +165,12 @@ try {
     const legionOpened = await page.eval(`(() => { const d = document.querySelector('.event[data-kind="legion"] details.candidates'); d.open = true; const s = d.querySelector('li').checkVisibility(); d.open = false; return s; })()`);
     check('opening it shows the sites', legionOpened === true, String(legionOpened));
     check('the Legion countdown stays the big number', /^\d+:\d\d$/.test(await page.eval(card('legion', '.big'))), await page.eval(card('legion', '.big')));
-    const helltideRegion = await page.eval(`[...document.querySelectorAll('.event[data-kind="helltide"] .facts dt')].find(d => d.textContent === 'Region')?.nextElementSibling?.textContent ?? ''`);
-    check('the Helltide in progress shows its predicted region', helltideRegion === 'Scosglen · predicted', helltideRegion);
-    const predicted = await page.eval(`[...document.querySelectorAll('.event[data-kind="worldBoss"] .facts dd.basis-predicted')].map(d => d.textContent)`);
-    check('the next World Boss shows the predicted boss, labeled predicted, and no predicted arena', predicted.length === 1 && predicted[0] === 'Azmodan · predicted', JSON.stringify(predicted));
+    // Before the Season 16 pins (December 1 and 2) neither the Helltide region nor the boss is predicted.
+    const hiddenRows = await page.eval(`[['helltide', 'Region'], ['worldBoss', 'Boss']].map(([k, l]) => [...document.querySelectorAll('.event[data-kind="' + k + '"] .facts dt')].find(d => d.textContent === l)?.hidden)`);
+    check('before the Season 16 pins, no Helltide region or World Boss is predicted: both rows wait out of sight', JSON.stringify(hiddenRows) === '[true,true]', JSON.stringify(hiddenRows));
     const laterList = await page.eval(`[...document.querySelectorAll('.event[data-kind="worldBoss"] .next-list li')].map(li => li.textContent).join(' | ')`);
     check('the later spawns stay short: times, and "two bosses" on a double spawn', laterList === '9:30 PM | 1:00 AM Tomorrow · two bosses | 4:30 AM Tomorrow', laterList);
-    const folded = await page.eval(`(() => { const d = document.querySelector('.event[data-kind="worldBoss"] details.later-predictions');
-      return d ? { hidden: d.hidden, open: d.open, summary: d.querySelector('summary').textContent, items: [...d.querySelectorAll('li')].map(li => li.textContent),
-        itemShown: d.querySelector('li').checkVisibility() } : null; })()`);
-    check('later predictions are folded away under a disclosure', !!folded && !folded.hidden && !folded.open && !folded.itemShown && folded.summary === 'Later predictions', JSON.stringify(folded));
-    const opened = await page.eval(`(() => { const d = document.querySelector('.event[data-kind="worldBoss"] details.later-predictions'); d.open = true;
-      const shown = d.querySelector('li').checkVisibility(); d.open = false; return shown; })()`);
-    check('opening it shows them', opened === true, String(opened));
-    check('and list each later spawn\'s predicted boss', JSON.stringify(folded?.items) === JSON.stringify([
-      '9:30 PM · Azmodan', '1:00 AM Tomorrow · Wandering Death', '4:30 AM Tomorrow · Wandering Death']), JSON.stringify(folded?.items));
-    const helltideLater = await page.eval(`[...document.querySelectorAll('.event[data-kind="helltide"] details.later-predictions li')].map(li => li.textContent).join(' | ')`);
-    check('the Helltide card folds its later predictions away too, expansion regions included', helltideLater === '5:00 PM · Kehjistan | 6:00 PM · Hawezar and Nahantu | 7:00 PM · Fractured Peaks', helltideLater);
+    check('and no later predictions for them', await page.eval(`['helltide', 'worldBoss'].every((k) => { const d = document.querySelector('.event[data-kind="' + k + '"] details.later-predictions'); return !d || !d.checkVisibility(); })`));
     const legionLater = await page.eval(`[...document.querySelectorAll('.event[data-kind="legion"] details.later-predictions li')].map(li => li.textContent).join(' | ')`);
     check('the Legion card folds later Legions\' groups away, alternating', legionLater === '3:45 PM · 4 candidates: Hawezar, Dry Steppes | 4:10 PM · 4 candidates: Fractured Peaks, Scosglen, Kehjistan | 4:35 PM · 4 candidates: Hawezar, Dry Steppes', legionLater);
     const rows = await page.eval(`[...document.querySelectorAll('.facts dd.unknown')].map(d => ({
@@ -180,7 +179,7 @@ try {
     check('each Unknown has a short hint and its full reason on hover', rows.every((r) => r.hint.startsWith(' · ') && r.reason.length > 30), JSON.stringify(rows));
     check('each Unknown takes one line', rows.every((r) => r.height <= r.line * 1.2), JSON.stringify(rows.map((r) => [r.height, r.line])));
     const about = await page.eval(`document.querySelector('.event[data-kind="worldBoss"] details.about').textContent`);
-    check('About says where the World Boss prediction comes from and until when', about.includes('Boss: Predicted') && about.includes('Pinned to a spawn on Oct 24, 2026, predicted through Oct 31, 2026'), about.slice(-700));
+    check('About says where the World Boss prediction comes from, with no end date', about.includes('Boss: Predicted') && about.includes('Counted from the spawn of Dec 1, 2026') && !about.includes('predicted through'), about.slice(-700));
     check('a start time confirmed in game says so, with its evidence and no progress line',
       about.includes('Start time: Confirmed') && about.includes('checked in game: 3 spawns on 2 UTC days') &&
       about.includes('read from the in-game countdown') && !about.includes('matching in-game starts, on'), about.slice(0, 600));
@@ -232,36 +231,49 @@ try {
     if (shots) await page.screenshot(join(shots, 'desktop.png'), true);
   }
 
-  // 1b. Season 16 (patch 3.3.0, from 2026-12-01 17:30 UTC): the base-game Helltide is up the whole
-  // hour and turns over on the hour with no waiting moment; the card names it the base-game one and
-  // says the Nahantu or Skovos one at :30 is not timed yet; no region is predicted; the season panel
-  // shows Season 16, with Season 15 confirmed under Past seasons.
+  // 1b. Season 16 (patch 3.3.0, from 2026-12-01 17:30 UTC): two Helltides at once. The card is
+  // "Helltide" with a row each: Base game (on the hour) and Nahantu or Skovos (on the half hour),
+  // each with its own countdown, end time and bar; neither row ever shows a waiting moment at its
+  // changeover; no notice and no predicted region; a region marked in game lands on its own row
+  // only; compact keeps both rows; the season panel shows Season 16.
   {
+    const rows = (p) => p.eval(`(() => {
+      const c = document.querySelector('.event[data-kind="helltide"]');
+      const vis = (e) => !!e && e.checkVisibility();
+      return { name: c.querySelector('h2').textContent, pill: c.querySelector('.pill').textContent,
+        headline: vis(c.querySelector('.big')),
+        tracks: [...c.querySelectorAll('.track')].filter(vis).map((t) => ({ id: t.dataset.track,
+          label: t.querySelector('.track-label').textContent, big: t.querySelector('.track-big').textContent,
+          sub: t.querySelector('.track-sub').textContent,
+          region: vis(t.querySelector('.track-facts dd')) ? t.querySelector('.track-facts dd').textContent : '' })) };
+    })()`);
     const page = await open('2026-12-02T18:59:58Z', { timezone: 'UTC' });
-    const before = { name: await page.eval(card('helltide', 'h2')), pill: await page.eval(card('helltide', '.pill')),
-      big: await page.eval(card('helltide', '.big')), label: await page.eval(card('helltide', '.big-label')) };
-    check('Season 16: the base-game Helltide is active 2 s before the hour and ends on the hour',
-      before.pill === 'Active' && /^0:0[12]$/.test(before.big) && /7:00\s?PM/.test(before.label), JSON.stringify(before));
-    check('Season 16: the card names it the base-game Helltide', before.name === 'Base-game Helltide', before.name);
-    const turn = await page.eval(`new Promise((done) => {
+    const before = await rows(page);
+    const [b0, x0] = before.tracks;
+    check('Season 16: one "Helltide" card with two rows, Base game and Nahantu or Skovos, in place of the one headline',
+      before.name === 'Helltide' && before.pill === 'Active' && !before.headline && before.tracks.length === 2
+      && b0?.label === 'Base game' && x0?.label === 'Nahantu or Skovos', JSON.stringify(before));
+    check('Season 16: 2 s before the hour the base row ends at 7:00 PM and the Nahantu or Skovos row at 7:30 PM',
+      /^0:0[12]$/.test(b0?.big) && /ends 7:00\s?PM/.test(b0?.sub) && /^30:0[12]$/.test(x0?.big) && /ends 7:30\s?PM/.test(x0?.sub), JSON.stringify(before.tracks));
+    const sample = (p, id) => p.eval(`new Promise((done) => {
       const pills = new Set(); const t0 = Date.now();
       const iv = setInterval(() => {
-        pills.add(document.querySelector('.event[data-kind="helltide"] .pill').textContent);
-        const big = document.querySelector('.event[data-kind="helltide"] .big').textContent;
+        const c = document.querySelector('.event[data-kind="helltide"]');
+        pills.add(c.querySelector('.pill').textContent + ':' + (c.querySelector('.big').checkVisibility() ? 'headline' : 'rows'));
+        const big = c.querySelector('.track[data-track="${id}"] .track-big').textContent;
         if (big.startsWith('59:') || Date.now() - t0 > 5000) { clearInterval(iv); done({ pills: [...pills], big }); }
       }, 50);
     })`);
-    const afterLabel = await page.eval(card('helltide', '.big-label'));
-    check('Season 16: it turns over on the hour with no waiting moment, then runs to 8:00 PM',
-      JSON.stringify(turn.pills) === '["Active"]' && turn.big.startsWith('59:') && /8:00\s?PM/.test(afterLabel), JSON.stringify({ ...turn, afterLabel }));
-    const notice = await page.eval(`(() => { const n = document.querySelector('.event[data-kind="helltide"] .notice');
-      return { text: n.textContent, shown: n.checkVisibility() }; })()`);
-    check('Season 16: the card says the Nahantu or Skovos Helltide at :30 is not timed until v0.8.0',
-      notice.shown && notice.text.includes('Nahantu or Skovos, starts at :30') && notice.text.includes('v0.8.0') && !/PTR|not announced/.test(notice.text), JSON.stringify(notice));
-    const region = await page.eval(`(() => { const dt = [...document.querySelectorAll('.event[data-kind="helltide"] .facts dt')].find(d => d.textContent === 'Region');
-      return { row: !!dt && dt.checkVisibility(), predicted: document.querySelectorAll('.event[data-kind="helltide"] .basis-predicted').length,
-        lit: document.querySelectorAll('.atlas-region.radar-helltide').length }; })()`);
-    check('Season 16: no Helltide region is predicted on the card or lit on the radar', !region.row && region.predicted === 0 && region.lit === 0, JSON.stringify(region));
+    const turn = await sample(page, 'base');
+    const after = await rows(page);
+    check('Season 16: the base row turns over on the hour with no waiting moment, then runs to 8:00 PM',
+      JSON.stringify(turn.pills) === '["Active:rows"]' && turn.big.startsWith('59:') && /ends 8:00\s?PM/.test(after.tracks[0]?.sub)
+      && /ends 7:30\s?PM/.test(after.tracks[1]?.sub), JSON.stringify({ turn, after: after.tracks }));
+    const shown = await page.eval(`(() => { const c = document.querySelector('.event[data-kind="helltide"]');
+      return { notice: c.querySelector('.notice').checkVisibility(), predicted: [...c.querySelectorAll('.basis-predicted')].filter((d) => d.checkVisibility()).map((d) => d.closest('.track')?.dataset.track ?? 'card') }; })()`);
+    check('Season 16: no notice; a predicted region on the base-game row only', !shown.notice && JSON.stringify(shown.predicted) === '["base"]', JSON.stringify(shown));
+    check('Season 16: the radar lights the predicted base-game region (Hawezar, 19:00) and Nahantu or Skovos as one of these',
+      (await litRegions(page)) === 'hawezar:predicted,nahantu:possible,skovos:possible', await litRegions(page));
     const season = await page.eval(`(() => { const p = document.getElementById('season-panel');
       return { title: p.querySelector('p strong').textContent, all: p.textContent }; })()`);
     check('Season 16: the season panel shows Season 16 live from Dec 1, 5:30 PM UTC, and Season 17 not announced',
@@ -269,10 +281,242 @@ try {
       && season.all.includes('Season 17: start date not announced yet') && !season.all.includes('Season 16: start date'), season.all.slice(0, 400));
     check('Season 16: the panel says Seasons 15 and 16 are confirmed by Blizzard', season.all.includes('Seasons 15 and 16 and the PTR are confirmed by Blizzard'), season.all.slice(-500));
     await page.close();
+
+    const half = await open('2026-12-02T19:29:58Z', { timezone: 'UTC' });
+    const turnX = await sample(half, 'expansion');
+    const afterX = await rows(half);
+    check('Season 16: the Nahantu or Skovos row turns over at :30 with no waiting moment, then runs to 8:30 PM',
+      JSON.stringify(turnX.pills) === '["Active:rows"]' && turnX.big.startsWith('59:') && /ends 8:30\s?PM/.test(afterX.tracks[1]?.sub)
+      && /ends 8:00\s?PM/.test(afterX.tracks[0]?.sub), JSON.stringify({ turnX, after: afterX.tracks }));
+    await half.close();
+
+    // A region seen in game: marked on the radar, it shows on its own row only, until that Helltide ends.
+    const marked = await open('2026-12-02T18:40:00Z', { timezone: 'UTC', before: "localStorage.removeItem('d4-tracker:v1:observations')" });
+    await marked.eval(`[...document.querySelectorAll('.atlas-region')].find(x => x.getAttribute('aria-label').startsWith('Nahantu')).dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+    await marked.eval("[...document.querySelectorAll('.map-info button')].find(b => b.textContent === 'Helltide is here')?.click()");
+    await sleep(300);
+    const seen = await rows(marked);
+    check('Season 16: a Nahantu Helltide marked in game shows on the Nahantu or Skovos row only, as seen; the base-game row keeps its prediction',
+      /^Nahantu · seen in game$/.test(seen.tracks[1]?.region) && seen.tracks[0]?.region === 'Kehjistan · predicted', JSON.stringify(seen.tracks));
+    // Pages share this browser's storage: leave no mark behind for the blocks that follow.
+    await marked.eval("localStorage.removeItem('d4-tracker:v1:observations')");
+    await marked.close();
+
     const compact = await open('2026-12-02T18:30:00Z', { timezone: 'UTC', prefs: { compact: true } });
-    const compactName = await compact.eval(card('helltide', 'h2'));
-    check('Season 16: compact view (which hides the notice) still names it the base-game Helltide', compactName === 'Base-game Helltide', compactName);
+    const small = await rows(compact);
+    check('Season 16: compact view keeps both rows under the one "Helltide" heading', small.name === 'Helltide' && small.tracks.length === 2
+      && small.tracks.every((t) => /left · ends/.test(t.sub)), JSON.stringify(small));
+    const lefts = await compact.eval(`[...document.querySelectorAll('.event[data-kind="helltide"] .track-big')].map((b) => Math.round(b.getBoundingClientRect().left))`);
+    check('Season 16: in compact view the two Helltide countdowns line up', lefts.length === 2 && Math.abs(lefts[0] - lefts[1]) <= 1, JSON.stringify(lefts));
+    await compact.eval("localStorage.removeItem('d4-tracker:v1:prefs')");
     await compact.close();
+  }
+
+
+  // 1c. Season 16 predictions on the cards, in Coming up and on the radar (v0.8.0). At 02:52 UTC on
+  // December 3: the base-game Helltide (02:00) is predicted in Scosglen from its cycle; the Nahantu
+  // or Skovos one is in one of the two, not predicted; the 03:00 World Boss is a double spawn,
+  // Azmodan predicted; the 02:50 Legion is under way, its base-game site in group A (one of three
+  // regions) and its expansion site predicted (Cosmic Archives).
+  {
+    const AT = '2026-12-03T02:52:00Z';
+    const page = await open(AT, { timezone: 'UTC', prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
+    const trackRegion = (id) => page.eval(`(() => { const d = document.querySelector('.event[data-kind="helltide"] .track[data-track="${id}"] .track-facts dd'); return d && d.checkVisibility() ? d.textContent : ''; })()`);
+    check('Season 16: the base-game row shows its predicted region, labeled predicted; the Nahantu or Skovos row none',
+      (await trackRegion('base')) === 'Scosglen · predicted' && (await trackRegion('expansion')) === '', `${await trackRegion('base')} / ${await trackRegion('expansion')}`);
+    const htAbout = await page.eval(`document.querySelector('.event[data-kind="helltide"] details.about').textContent`);
+    const htTrust = await page.eval(text('.event[data-kind="helltide"] .trust'));
+    check('Season 16: the Helltide card explains its predicted region under About only, with its weak point (one report)',
+      htAbout.includes('Region: Predicted') && htAbout.includes('a player reported from in game') && htAbout.includes('Pinned to the Helltide of Dec 2, 2026')
+      && !htTrust.includes('Region'), htAbout.slice(-700));
+    check('Season 16: the Helltide card folds no later predictions away (its rows show each Helltide)',
+      await page.eval(`(() => { const d = document.querySelector('.event[data-kind="helltide"] details.later-predictions'); return !d || !d.checkVisibility(); })()`));
+    const boss = await page.eval(row('worldBoss', 'Boss'));
+    check('Season 16: the next World Boss shows its predicted boss, labeled predicted', boss === 'Azmodan · predicted', boss);
+    const unknownShown = await page.eval(`[...document.querySelectorAll('.event .facts dd.unknown')].filter(d => d.checkVisibility()).length`);
+    check('Season 16: no Unknown row is shown, the World Boss arena row waits out of sight', unknownShown === 0
+      && await page.eval(`[...document.querySelectorAll('.event[data-kind="worldBoss"] .facts dt')].find(d => d.textContent === 'Location').hidden`), String(unknownShown));
+    const laterList = await page.eval(`[...document.querySelectorAll('.event[data-kind="worldBoss"] .next-list li')].map(li => li.textContent).join(' | ')`);
+    check('Season 16: the later spawns stay short, times only', laterList === '6:30 AM | 10:00 AM | 1:30 PM', laterList);
+    const folded = await page.eval(`(() => { const d = document.querySelector('.event[data-kind="worldBoss"] details.later-predictions');
+      return d ? { hidden: d.hidden, open: d.open, summary: d.querySelector('summary').textContent, items: [...d.querySelectorAll('li')].map(li => li.textContent),
+        itemShown: d.querySelector('li')?.checkVisibility() ?? null } : null; })()`);
+    check('Season 16: later predictions are folded away under a disclosure', !!folded && !folded.hidden && !folded.open && folded.itemShown === false && folded.summary === 'Later predictions', JSON.stringify(folded));
+    check('Season 16: and list each later spawn\'s predicted boss, from the clock-block order', JSON.stringify(folded?.items) === JSON.stringify([
+      '6:30 AM · Azmodan', '10:00 AM · Wandering Death', '1:30 PM · Wandering Death']), JSON.stringify(folded?.items));
+    const about = await page.eval(`document.querySelector('.event[data-kind="worldBoss"] details.about').textContent`);
+    check('Season 16: About says where the boss comes from, with no end date and its known misses',
+      about.includes('Boss: Predicted') && about.includes('Counted from the spawn of Dec 1, 2026') && !about.includes('predicted through')
+      && about.includes('Known misses') && about.includes('moves the order to fit it'), about.slice(-900));
+
+    // Coming up: both Helltides by name, the base-game one with its predicted region.
+    const tl = await page.eval(`[...document.querySelectorAll('#timeline-panel li')].slice(0, 4).map(li => (li.dataset.track ?? '-') + ':' + li.children[1].textContent)`);
+    check('Season 16: Coming up lists both Helltides by name, the base-game one with its predicted region', JSON.stringify(tl) === JSON.stringify([
+      'base:Base-game Helltide begins (Dry Steppes)', '-:World Boss spawns (two)', '-:Legion starts (also Skovos)', 'expansion:Nahantu or Skovos Helltide begins']), JSON.stringify(tl));
+    await page.eval(`document.querySelector('.tl-picks [data-pick="helltide"]').click()`);
+    const picked = await page.eval(`[...document.querySelectorAll('#timeline-panel li')].slice(0, 4).map(li => li.dataset.track + ':' + (li.querySelector('.tl-detail')?.textContent ?? ''))`);
+    check('Season 16: Helltide picked lists both tracks, alternating, the region on the base-game rows only',
+      JSON.stringify(picked) === JSON.stringify(['base:Dry Steppes', 'expansion:', 'base:Kehjistan', 'expansion:']), JSON.stringify(picked));
+    await page.eval(`document.querySelector('.tl-picks [data-pick="all"]').click()`);
+
+    // The radar's status strip: every event, its countdown and where it is.
+    const strip = await stripText(page);
+    check('Season 16: the radar strip has a row for each Helltide, the World Boss and the Legion', strip
+      === 'helltide/base: Scosglen Predicted | helltide/expansion: Nahantu or Skovos | worldBoss: Azmodan Predicted · second boss in Nahantu or Skovos | legion: Cosmic Archives, Skovos Predicted · base-game site in Fractured Peaks, Scosglen or Kehjistan', strip);
+    const counts = await page.eval(`[...document.querySelectorAll('.strip-row')].map(r => r.querySelector('.strip-count').textContent + ' ' + r.querySelector('.strip-when').textContent)`);
+    check('Season 16: each strip row counts down, with its end or start time', /^[78]:\d\d left ends 3:00\sAM$/.test(counts[0]) && /^3[78]:\d\d left ends 3:30\sAM$/.test(counts[1])
+      && /^in [78]:\d\d 3:00\sAM$/.test(counts[2]) && /^now 2:50\sAM$/.test(counts[3]), JSON.stringify(counts));
+    // The drawing: the base-game Helltide predicted (dashed), Nahantu and Skovos dotted as one of these.
+    check('Season 16: the radar lights the predicted base-game region and the two possible Nahantu or Skovos regions',
+      (await litRegions(page)) === 'nahantu:possible,scosglen:predicted,skovos:possible', await litRegions(page));
+    const rowsNow = await mapRows(page);
+    check('Season 16: the drawing names the Legion\'s predicted site and possible regions, and the second boss\'s possible regions', rowsNow
+      === 'helltide:nahantu:possible,helltide:scosglen:predicted,helltide:skovos:possible,legion:fractured_peaks:possible,legion:kehjistan:possible,legion:scosglen:possible,legion:skovos:predicted:pulse,worldBoss:nahantu:possible,worldBoss:skovos:possible', rowsNow);
+    const nahantu = await page.eval(`[...document.querySelectorAll('.radar-row.helltide')].find(t => t.dataset.region === 'nahantu')?.textContent ?? ''`);
+    check('Season 16: a possible region names the other, so two dotted outlines never read as two Helltides', /^Helltide here or in Skovos · 3[78] min left$/.test(nahantu), nahantu);
+    const styles = await page.eval(`(() => { const st = (sel) => { const p = document.querySelector(sel); return p ? getComputedStyle(p).strokeDasharray : 'missing'; };
+      return [st('.region-lit.helltide-predicted path.region-light'), st('.region-lit.helltide-possible path.region-light')]; })()`);
+    check('Season 16: predicted is dashed and one of these is dotted', styles[0] !== 'none' && styles[0] !== 'missing' && styles[1] !== 'none' && styles[0] !== styles[1], JSON.stringify(styles));
+    const coast = await page.eval(`document.querySelectorAll('.region-lit[data-region="scosglen"] use.coast').length`);
+    check('Season 16: a lit region\'s outline follows its coast', coast === 1, String(coast));
+    const keys = await page.eval(`[...document.querySelectorAll('.radar-basis .key')].map(k => k.textContent).join('|')`);
+    check('Season 16: the key lists only what the drawing shows', keys === 'Predicted|One of these', keys);
+    const switches = await page.eval(`[...document.querySelectorAll('.radar-key .chip')].filter(c => !c.hidden).map(c => c.textContent).join('|')`);
+    check('Season 16: a switch for each event with something on the map', switches === 'Helltide|World Boss|Legion', switches);
+
+    // Hover (keyboard focus here), Enter to select, Escape to close.
+    await page.eval(`document.querySelector('.atlas-region[data-region="nahantu"]').focus()`);
+    const hover = await page.eval(`(() => { const h = document.querySelector('.radar-hover'); return h.hidden ? '' : h.textContent; })()`);
+    check('Season 16: focusing a region shows its card: the Helltide in Nahantu or Skovos, until 3:30 AM, one of these regions', hover.startsWith('Nahantu')
+      && hover.includes('Helltide in Nahantu or Skovos, until 3:30 AM: one of these regions, not known which'), hover);
+    await page.eval(`document.querySelector('.atlas-region[data-region="kehjistan"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+    const panel = await page.eval(`(() => { const p = document.querySelector('.map-info'); return { shown: !p.hidden, text: p.textContent,
+      pressed: document.querySelector('.atlas-region[data-region="kehjistan"]').getAttribute('aria-pressed'),
+      buttons: [...p.querySelectorAll('button')].map(b => b.textContent) }; })()`);
+    check('Season 16: Enter on a region opens its panel with its events', panel.shown && panel.pressed === 'true'
+      && panel.text.includes('Legion: Dilapidated Aqueducts or Alcarnus, Kehjistan, 2:50 AM: one of these regions, not known which'), JSON.stringify(panel).slice(0, 500));
+    check('Season 16: the panel offers "Helltide is here", its places and a chest spot', panel.buttons.includes('Helltide is here') && panel.buttons.includes('Add a chest spot')
+      && panel.text.includes('Places in Kehjistan'), JSON.stringify(panel.buttons));
+    await page.eval(`document.querySelector('.map-info').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    check('Season 16: Escape closes it', await page.eval(`document.querySelector('.map-info').hidden && document.querySelector('.atlas-region[data-region="kehjistan"]').getAttribute('aria-pressed') === 'false'`));
+    await page.eval(`document.querySelector('.strip-row[data-track="expansion"]')?.dispatchEvent(new PointerEvent('pointerenter'))`);
+    const emph = await page.eval(`[...document.querySelectorAll('.atlas-region.emph')].map(g => g.dataset.region).sort().join(',')`);
+    check('Season 16: pointing at a strip row picks out its regions on the map', emph === 'nahantu,skovos', emph);
+    // Switching an event off takes it off the drawing and the strip, and is remembered.
+    await page.eval(`document.querySelector('.radar-key .chip.legion input').click()`);
+    check('Season 16: switching the Legion off removes it from the map and the strip, and is remembered', !(await mapRows(page)).includes('legion')
+      && !(await stripText(page)).includes('legion:') && await page.eval(`JSON.parse(localStorage.getItem('d4-tracker:v1:prefs')).radar.legion === false`), await mapRows(page));
+    await page.eval(`document.querySelector('.radar-key .chip.legion input').click()`);
+    await page.emulateMedia([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    const motion = await page.eval(`(() => { const a = document.querySelector('.region-lit.helltide-predicted'); const b = document.querySelector('.radar-row.pulse');
+      return a && b ? getComputedStyle(a).animationName + '/' + getComputedStyle(b).animationName : 'missing'; })()`);
+    check('Season 16: reduced motion, nothing breathes or pulses', motion === 'none/none', motion);
+    await page.emulateMedia([]);
+    // The drawing is rebuilt as the Helltide's minutes tick down: a region with keyboard focus keeps it.
+    await page.eval(`document.querySelector('.atlas-region[data-region="hawezar"]').focus()`);
+    const drawnBefore = await page.eval(`document.querySelector('.map-svg') ? 1 : 0`);
+    await page.eval(`window.__svg = document.querySelector('.map-svg')`);
+    await advance(page, 61000);
+    await page.waitFor(`document.querySelector('.map-svg') !== window.__svg`, 4000).catch(() => {});
+    const kept = await page.eval(`({ redrawn: document.querySelector('.map-svg') !== window.__svg, region: document.activeElement?.getAttribute('data-region') ?? null,
+      hover: !document.querySelector('.radar-hover').hidden })`);
+    check('Season 16: keyboard focus stays on its region when the drawing is rebuilt', drawnBefore === 1 && kept.redrawn && kept.region === 'hawezar' && kept.hover, JSON.stringify(kept));
+    check('Season 16: the radar makes no outside request and no error', page.requests.every((u) => u.startsWith(origin) || u.startsWith('data:'))
+      && page.problems.length === 0, JSON.stringify(page.problems));
+    if (shots) await page.screenshot(join(shots, 'radar-s16.png'), true);
+    await page.eval("document.getElementById('settings-open').click()");
+    const dataLines = await page.eval(`[...[...document.querySelectorAll('#settings fieldset')].find(f => f.querySelector('legend').textContent === 'Data').querySelectorAll('p')].map(p => p.textContent)`);
+    check('Season 16: Settings names each Helltide in force with its confidence, and says predictions come from the data, labeled',
+      dataLines[0] === 'Base-game Helltide: interval confirmed, start time confirmed. Checked 2026-12-02.'
+      && dataLines[1] === 'Nahantu or Skovos Helltide: interval confirmed, start time confirmed. Checked 2026-12-02.'
+      && dataLines.some((l) => l.includes('shown as Predicted')), JSON.stringify(dataLines));
+    await page.eval("document.getElementById('settings').close()");
+    await page.close();
+
+    // On a phone: the strip carries every event; the drawing keeps big names and its outlines.
+    const phone = await open(AT, { timezone: 'UTC', width: 390, height: 844, mobile: true, prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
+    const ph = await phone.eval(`({ overflow: document.documentElement.scrollWidth - innerWidth, rows: document.querySelectorAll('.strip-row').length,
+      mapText: [...document.querySelectorAll('.radar-row')].filter(t => getComputedStyle(t).display !== 'none').length,
+      label: getComputedStyle(document.querySelector('.atlas-label')).fontSize })`);
+    check('Season 16 on a phone: no sideways scroll, four strip rows, the drawing\'s event lines left to the strip, bigger names',
+      ph.overflow <= 0 && ph.rows === 4 && ph.mapText === 0 && ph.label === '23px', JSON.stringify(ph));
+    check('Season 16 on a phone: the lights still show', (await litRegions(phone)) === 'nahantu:possible,scosglen:predicted,skovos:possible', await litRegions(phone));
+    // Coming up on a phone: each time on its own line under its label, so neither is squeezed.
+    const tlPhone = await phone.eval(`[...document.querySelectorAll('#timeline-panel li')].map((li) => {
+      const label = li.children[1].getBoundingClientRect(), when = li.querySelector('.when').getBoundingClientRect();
+      return { below: when.top >= label.bottom - 1 };
+    })`);
+    check('Season 16 on a phone: Coming up puts each time on its own line under its label',
+      tlPhone.length > 10 && tlPhone.every((r) => r.below), JSON.stringify(tlPhone.filter((r) => !r.below).slice(0, 3)));
+    await phone.close();
+
+    // Coming up on a desktop, across midnight (Chicago): a long time wraps at its "·", never inside
+    // a part, and takes at most 45% of its row, so the label is not squeezed.
+    const desk = await open(AT, { timezone: 'America/Chicago', prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
+    const tlDesk = await desk.eval(`[...document.querySelectorAll('#timeline-panel li')].map((li) => {
+      const row = li.getBoundingClientRect().width, when = li.querySelector('.when').getBoundingClientRect().width;
+      const whole = [...li.querySelectorAll('.when .at, .when .in')].every((s) => s.getClientRects().length === 1);
+      return { tomorrow: li.textContent.includes('Tomorrow'), share: Math.round(when / row * 1000) / 10, whole };
+    })`);
+    check('Coming up on a desktop: a time never splits inside its parts and takes at most 45% of its row, Tomorrow rows included',
+      tlDesk.some((r) => r.tomorrow) && tlDesk.every((r) => r.whole && r.share <= 45.5), JSON.stringify(tlDesk.filter((r) => !r.whole || r.share > 45.5).slice(0, 3)));
+    await desk.close();
+  }
+
+  // 1d. Seen in game, Season 16: each Helltide's mark lasts until its own Helltide ends.
+  {
+    const S = (id, rest) => ({ id, recordedAt: '2026-12-03T02:45:00Z', timing: 'during', ...rest });
+    const scene = [
+      S('o1', { event: 'helltide', at: '2026-12-03T02:40:00Z', region: 'nahantu' }),
+      S('o2', { event: 'helltide', at: '2026-12-03T02:20:00Z', region: 'scosglen' }),
+      S('o3', { event: 'legion', at: '2026-12-03T02:50:00Z', timing: 'start', place: 'Pirate Invasion', region: 'skovos' }),
+      S('o4', { event: 'worldBoss', at: '2026-12-03T03:00:00Z', timing: 'start', boss: 'Azmodan', place: 'Caen Adar', region: 'scosglen' }),
+      S('o5', { event: 'worldBoss', at: '2026-12-03T03:00:00Z', timing: 'start', boss: 'Ashava', region: 'hawezar', provenance: 'reported' }),
+    ];
+    const page = await open('2026-12-03T02:52:00Z', { timezone: 'UTC', prefs: {}, before: seed(scene) });
+    check('Season 16 seen: each Helltide seen in game lights its region solid, and the possible set goes',
+      (await litRegions(page)) === 'nahantu:seen,scosglen:seen', await litRegions(page));
+    const strip = await stripText(page);
+    check('Season 16 seen: the strip names what was seen, and keeps what is still only possible', strip
+      === 'helltide/base: Scosglen | helltide/expansion: Nahantu | worldBoss: Azmodan, Scosglen · second boss in Nahantu or Skovos | legion: Pirate Invasion, Skovos · base-game site in Fractured Peaks, Scosglen or Kehjistan', strip);
+    const rowsSeen = await mapRows(page);
+    check('Season 16 seen: the boss and the Legion site seen show solid; a report stays dark', rowsSeen.includes('worldBoss:scosglen:seen:pulse') && rowsSeen.includes('legion:skovos:seen')
+      && !rowsSeen.includes('legion:skovos:predicted') && !rowsSeen.includes('hawezar'), rowsSeen);
+    check('Season 16 seen: the key adds Seen in game', (await page.eval(`[...document.querySelectorAll('.radar-basis .key')].map(k => k.textContent).join('|')`)) === 'Seen in game|One of these');
+    // 03:01: the base-game Helltide has turned over (the next one is predicted); the Nahantu mark holds to 03:30.
+    await advance(page, 9 * 60000);
+    await page.waitFor(`[...document.querySelectorAll('.region-lit')].some(g => g.dataset.region === 'dry_steppes')`, 4000).catch(() => {});
+    check('Season 16 seen: at the hour the base-game mark goes out and the next base-game region is predicted; the Nahantu mark stays',
+      (await litRegions(page)) === 'dry_steppes:predicted,nahantu:seen', await litRegions(page));
+    await advance(page, 30 * 60000);
+    await page.waitFor(`!document.querySelector('.region-lit.helltide-seen')`, 4000).catch(() => {});
+    check('Season 16 seen: at :30 the Nahantu mark goes out with its own Helltide, and Nahantu or Skovos is one of these again',
+      (await litRegions(page)) === 'dry_steppes:predicted,nahantu:possible,skovos:possible', await litRegions(page));
+    await page.close();
+  }
+
+  // 1e. "Helltide is here" in Season 16: one click per Helltide, each on its own track.
+  {
+    const page = await open('2026-12-03T02:10:00Z', { timezone: 'UTC', prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
+    const trackRegion = (id) => page.eval(`(() => { const d = document.querySelector('.event[data-kind="helltide"] .track[data-track="${id}"] .track-facts dd'); return d && d.checkVisibility() ? d.textContent : ''; })()`);
+    check('Season 16 mark: before any mark, the base-game region is predicted and Nahantu or Skovos is one of these', (await litRegions(page)) === 'nahantu:possible,scosglen:predicted,skovos:possible', await litRegions(page));
+    await selectRegion(page, 'hawezar');
+    await page.eval("[...document.querySelectorAll('.map-info button')].find(b => b.textContent === 'Helltide is here')?.click()");
+    await page.waitFor("!!document.querySelector('.region-lit.helltide-seen')", 3000).catch(() => {});
+    check('Season 16 mark: a base-game region marked lights solid in place of the prediction; Nahantu or Skovos is untouched',
+      (await litRegions(page)) === 'hawezar:seen,nahantu:possible,skovos:possible', await litRegions(page));
+    check('Season 16 mark: the base-game row shows it as seen', (await trackRegion('base')) === 'Hawezar · seen in game', await trackRegion('base'));
+    const breath = await page.eval("(() => { const a = document.querySelector('.region-lit.helltide-seen')?.getAnimations()[0]; return a ? `${a.animationName}:${a.playState}` : 'none'; })()");
+    check('Season 16 mark: and it breathes', breath === 'radar-breathe:running', breath);
+    check('Season 16 mark: once marked, the button goes from that region', !(await page.eval(text('.map-info'))).includes('Helltide is here'), await page.eval(text('.map-info')));
+    await selectRegion(page, 'skovos');
+    await page.eval("[...document.querySelectorAll('.map-info button')].find(b => b.textContent === 'Helltide is here')?.click()");
+    await page.waitFor("!!document.querySelector('.region-lit[data-region=\"skovos\"].helltide-seen')", 3000).catch(() => {});
+    check('Season 16 mark: Skovos marked lights solid and Nahantu is no longer one of these', (await litRegions(page)) === 'hawezar:seen,skovos:seen', await litRegions(page));
+    check('Season 16 mark: the Nahantu or Skovos row shows Skovos as seen; the base row keeps Hawezar',
+      (await trackRegion('expansion')) === 'Skovos · seen in game' && (await trackRegion('base')) === 'Hawezar · seen in game', `${await trackRegion('base')} / ${await trackRegion('expansion')}`);
+    await page.eval("localStorage.removeItem('d4-tracker:v1:observations')");
+    await page.close();
   }
 
   // 2. Time zones: the same instant in Kolkata (UTC+5:30) and New York.
@@ -382,9 +626,12 @@ try {
     check('no next-event strip above the cards', await page.eval("!document.querySelector('.next-strip')"));
     await page.eval("document.getElementById('settings-open').click()");
     const leads = await page.eval(`[...document.querySelectorAll('#settings fieldset')].find(f => f.querySelector('legend').textContent === 'Reminders').textContent`);
-    check('reminders offer 15, 10 and 5 minutes before the World Boss, Legion and Helltide, and a sound',
-      (leads.match(/15 min before10 min before5 min before/g) ?? []).length === 3 && leads.includes('When it begins') && leads.includes('Play a sound with each reminder')
-      && leads.includes('not guaranteed'), leads.slice(0, 300));
+    check('reminders offer 15, 10 and 5 minutes before the World Boss, Legion and each Helltide, and a sound',
+      (leads.match(/15 min before10 min before5 min before/g) ?? []).length === 4 && (leads.match(/When it begins/g) ?? []).length === 2
+      && leads.includes('Play a sound with each reminder') && leads.includes('not guaranteed'), leads.slice(0, 300));
+    const rows = await page.eval(`[...document.querySelectorAll('#settings [data-reminder]')].map(r => r.dataset.reminder + ':' + r.firstChild.textContent)`);
+    check('the base-game and the Nahantu or Skovos Helltide each have their own reminder row', JSON.stringify(rows) === JSON.stringify([
+      'worldBoss:World Boss', 'legion:Legion', 'helltide:Base-game Helltide (on the hour)', 'helltideExpansion:Nahantu or Skovos Helltide (at :30)']), JSON.stringify(rows));
   }
   {
     const page = await open('2026-10-24T15:25:00Z', { timezone: 'UTC', prefs: {} });
@@ -414,7 +661,7 @@ try {
     const pick = (p) => a.eval(`document.querySelector('.tl-picks [data-pick="${p}"]').click()`);
     const kinds = (page) => page.eval(`[...new Set([...document.querySelectorAll('#timeline-panel li')].map(li => li.dataset.kind))].join()`);
     check('each card has a star, off, labeled and not pressed', (await a.eval(`[...document.querySelectorAll('.star-btn')].map(b => b.textContent + b.getAttribute('aria-pressed') + b.getAttribute('aria-label')).join('|')`))
-      === '☆falseStar Base-game Helltide|☆falseStar World Boss|☆falseStar Legion');
+      === '☆falseStar Helltide|☆falseStar World Boss|☆falseStar Legion');
     check('the stars add no height to the cards\' heads', (await a.eval(`[...document.querySelectorAll('.event-head')].every(e => e.getBoundingClientRect().height <= e.querySelector('.pill').getBoundingClientRect().height + 1)`)));
     await pick('starred');
     check('Starred with nothing starred says how to star', (await a.eval(text('#timeline-panel .help'))).startsWith('Nothing starred yet.')
@@ -433,7 +680,7 @@ try {
     await a.waitFor(`${star('legion')}.getAttribute('aria-pressed') === 'true'`, 5000).catch(() => {});
     check('and a star set in the pop-out shows in the main window', (await a.eval(`${star('legion')}.getAttribute('aria-pressed')`)) === 'true');
     check('Starred then lists the World Boss and Legion', (await kinds(a)) === 'legion,worldBoss', await kinds(a));
-    check('stars leave reminders alone', JSON.stringify(await a.eval(`JSON.parse(localStorage.getItem('d4-tracker:v1:prefs')).reminders`)) === '{"worldBoss":[],"legion":[],"helltide":[]}');
+    check('stars leave reminders alone', JSON.stringify(await a.eval(`JSON.parse(localStorage.getItem('d4-tracker:v1:prefs')).reminders`)) === '{"worldBoss":[],"legion":[],"helltide":[],"helltideExpansion":[]}');
     await a.eval("document.querySelector('.tl-calendar').click()");
     const starredFile = await a.eval(lastFile);
     check('Add to calendar in Starred saves the starred starts', starredFile?.name === 'd4-starred.ics' && !/Helltide/.test(starredFile.text)
@@ -447,9 +694,10 @@ try {
     await a.eval("document.querySelector('.tl-calendar').click()");
     const wb = await a.eval(lastFile);
     const events = (wb?.text.match(/BEGIN:VEVENT/g) ?? []).length;
-    check('Add to calendar with World Boss picked: its 7 spawns, each a 15-minute block with its predicted boss and a 10-minute reminder',
+    // Before the Season 16 pin no boss is predicted, so the file names none (Season 16: block 5l).
+    check('Add to calendar with World Boss picked: its 7 spawns, each a 15-minute block with a 10-minute reminder',
       wb?.name === 'd4-world-boss.ics' && events === 7 && (wb.text.match(/TRIGGER:-PT10M/g) ?? []).length === 7
-      && /DTSTART:20261024T180000Z\r\nDTEND:20261024T181500Z/.test(wb.text) && /DESCRIPTION:Predicted: \S/.test(wb.text), `${wb?.name} ${events}`);
+      && /DTSTART:20261024T180000Z\r\nDTEND:20261024T181500Z/.test(wb.text) && !/DESCRIPTION:Predicted/.test(wb.text), `${wb?.name} ${events}`);
     check('and says the file was saved', /d4-world-boss\.ics has 7 events/.test(await a.eval(`[...document.querySelectorAll('.toast')].map(t => t.textContent).join('|')`)));
     await pick('helltide');
     await a.eval("document.querySelector('.tl-calendar').click()");
@@ -701,13 +949,70 @@ try {
     check('and "Checked 1 day ago" where the date has moved on', tokyo === 'Checked 1 day ago|Checked 1 day ago|Checked 1 day ago', tokyo);
   }
 
+  // 5l. Season 16's two Helltides in reminders and calendar files: the base-game reminders a player
+  //     already had fire on the hour only; the Nahantu or Skovos ones fire at :30 only when chosen;
+  //     each is named by its track; each track exports its own events with its own UIDs.
+  {
+    const record = `(() => { const Real = window.Notification; window.__notes = [];
+      class Spy extends Real { constructor(t, o) { super(t, o); window.__notes.push([t, o?.tag]); } }
+      Object.defineProperty(Spy, 'permission', { get: () => Real.permission });
+      Spy.requestPermission = (...a) => Real.requestPermission(...a);
+      window.Notification = Spy; })();`;
+    const toasts = (p) => p.eval("[...document.querySelectorAll('.toast strong')].map(t => t.textContent)");
+    // A v0.7.9 preference: a 5-minute Helltide reminder, nothing for the second Helltide.
+    const old = await open('2026-12-02T19:24:58Z', { timezone: 'UTC', prefs: { reminders: { helltide: [5] }, systemNotifications: true }, before: record });
+    await sleep(3500);
+    check('Season 16: a Helltide reminder saved before v0.8.0 does not fire for the Nahantu or Skovos Helltide', (await toasts(old)).length === 0, JSON.stringify(await toasts(old)));
+    await advance(old, 30 * 60000);
+    await old.waitFor("document.querySelector('.toast')", 5000).catch(() => {});
+    check('Season 16: it fires for the base-game Helltide, named so', JSON.stringify(await toasts(old)) === '["Base-game Helltide begins in 5 min"]', JSON.stringify(await toasts(old)));
+    const oldNotes = await old.eval('window.__notes');
+    check('Season 16: its system notification keeps the id it had before v0.8.0', oldNotes.length === 1 && oldNotes[0][1] === `helltide:${Date.parse('2026-12-02T20:00:00Z')}:5`, JSON.stringify(oldNotes));
+    await old.close();
+    const both = await open('2026-12-02T19:24:58Z', { timezone: 'UTC', prefs: { reminders: { helltide: [5], helltideExpansion: [5] }, systemNotifications: true }, before: record });
+    await both.waitFor("document.querySelector('.toast')", 6000).catch(() => {});
+    check('Season 16: chosen, a Nahantu or Skovos reminder fires at :25, named by its track', JSON.stringify(await toasts(both)) === '["Nahantu or Skovos Helltide begins in 5 min"]', JSON.stringify(await toasts(both)));
+    const bothNotes = await both.eval('window.__notes');
+    check('Season 16: its notification id names the track, so it never replaces a base-game one', bothNotes.length === 1
+      && bothNotes[0][1] === `helltide:expansion:${Date.parse('2026-12-02T19:30:00Z')}:5`, JSON.stringify(bothNotes));
+    await sleep(1500);
+    check('Season 16: no duplicate', (await toasts(both)).length === 1);
+    await both.close();
+
+    const catchFiles = `(() => { window.__files = []; const make = URL.createObjectURL; URL.createObjectURL = (b) => { window.__blob = b; return make(b); };
+      const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {
+        if (this.download) { window.__files.push({ name: this.download, blob: window.__blob }); return; } return click.call(this); }; })();`;
+    const lastFile = "(() => { const f = window.__files.at(-1); return f ? f.blob.text().then(text => ({ name: f.name, text })) : null; })()";
+    const cal = await open('2026-12-03T02:52:00Z', { timezone: 'UTC', prefs: { reminders: { helltide: [10], helltideExpansion: [5] } }, before: catchFiles });
+    await cal.eval(`document.querySelector('.tl-picks [data-pick="helltide"]').click()`);
+    await cal.eval("document.querySelector('.tl-calendar').click()");
+    const ht = await cal.eval(lastFile);
+    const H3 = Date.parse('2026-12-03T03:00:00Z');
+    const vevents = (ht?.text ?? '').split('BEGIN:VEVENT').slice(1);
+    const baseEv = vevents.find((v) => v.includes(`UID:helltide-${H3}@d4-tracker`)) ?? '';
+    const xEv = vevents.find((v) => v.includes(`UID:helltide-expansion-${H3 + 1800000}@d4-tracker`)) ?? '';
+    check('Season 16: Add to calendar with Helltide picked exports both tracks, six hours of each', ht?.name === 'd4-helltide.ics' && vevents.length === 12, `${ht?.name} ${vevents.length}`);
+    check('Season 16: a base-game Helltide keeps its old UID, runs the hour, names its track and predicted region, with its own reminder',
+      /DTSTART:20261203T030000Z\r\nDTEND:20261203T040000Z/.test(baseEv) && baseEv.includes('SUMMARY:Diablo IV: Base-game Helltide')
+      && baseEv.includes('DESCRIPTION:Predicted: Dry Steppes') && baseEv.includes('TRIGGER:-PT10M'), baseEv.slice(0, 400));
+    check('Season 16: a Nahantu or Skovos Helltide has its own UID, runs from :30, names its track, no region, with its own reminder',
+      /DTSTART:20261203T033000Z\r\nDTEND:20261203T043000Z/.test(xEv) && xEv.includes('SUMMARY:Diablo IV: Nahantu or Skovos Helltide')
+      && !xEv.includes('Predicted') && xEv.includes('TRIGGER:-PT5M'), xEv.slice(0, 400));
+    await cal.eval(`document.querySelector('.tl-picks [data-pick="worldBoss"]').click()`);
+    await cal.eval("document.querySelector('.tl-calendar').click()");
+    const wbFile = await cal.eval(lastFile);
+    check('Season 16: a World Boss calendar file names each spawn\'s predicted boss', /DTSTART:20261203T030000Z[\s\S]*?DESCRIPTION:Predicted: Azmodan/.test(wbFile?.text ?? ''), (wbFile?.text ?? '').slice(0, 500));
+    await cal.close();
+  }
+
   // 6. Opened straight from disk (file://), with no web server.
   {
     const page = await chrome.newPage();
     await page.viewport(1440, 900);
     await page.goto(pathToFileURL(join(root, 'index.html')).href);
     await page.waitFor("document.querySelector('.event .big') && document.querySelector('.event .big').textContent !== '--:--'", 5000).catch(() => {});
-    const big = await page.eval(card('helltide', '.big'));
+    // The Helltide card's countdown on show: its one headline, or (Season 16) its first track row.
+    const big = await page.eval(`[...document.querySelectorAll('.event[data-kind="helltide"] .big, .event[data-kind="helltide"] .track-big')].find((e) => e.checkVisibility())?.textContent ?? ''`);
     check('runs from file:// with no server', /^\d+:\d\d(:\d\d)?$/.test(big), big);
     check('file:// page has no errors', page.problems.length === 0, JSON.stringify(page.problems));
     const web = page.requests.filter((u) => /^https?:/.test(u));
@@ -731,20 +1036,18 @@ try {
     check('on a phone the footer\'s project links fit the width and are at least 24 px tall', footer.length === 4
       && footer.every(([, height, left, right]) => height >= 24 && left >= 0 && right <= 390), JSON.stringify(footer));
     const vb = await page.eval("document.querySelector('.map-svg').getAttribute('viewBox')");
-    check('phone atlas uses a scalable overview', vb === '0 0 760 430', vb);
+    check('phone radar uses the scalable overview', vb === '0 0 760 476', vb);
     await openPlaces(page, 'Fractured Peaks');
-    check('phone can open a region\'s places and chest spots', await page.eval("document.querySelector('.regional-art') !== null"));
-    await page.eval("document.querySelector('.atlas-back').click()");
-    check('regional atlas return restores overview', await page.eval("document.querySelector('.atlas-overview') !== null"));
-    await page.eval("[...document.querySelectorAll('.layers label')].find(x => x.textContent.includes('Waypoints')).querySelector('input').click()");
-    check('marker layer toggles persist through region view', await page.eval("JSON.parse(localStorage.getItem('d4-tracker:v1:prefs')).layers.waypoint === false"));
+    const phonePanel = await page.eval(`(() => { const p = document.querySelector('.map-info'); return { shown: !p.hidden, places: p.querySelectorAll('.atlas-location-list li').length,
+      overflow: document.documentElement.scrollWidth - innerWidth }; })()`);
+    check('phone can open a region\'s panel with its places, without sideways scrolling', phonePanel.shown && phonePanel.places >= 3 && phonePanel.overflow <= 0, JSON.stringify(phonePanel));
+    check('the overview stays on screen under the panel', await page.eval("document.querySelector('.atlas-overview') !== null"));
+    check('no layer, confidence, realm or placement controls remain', await page.eval(`!document.querySelector('.layers, .conf-filter, .regional-art, .chest-section select, .radar-more')
+      && ![...document.querySelectorAll('#map-panel button')].some((b) => /Place on map|Move pin|Add one on the map/.test(b.textContent))`));
     if (shots) await page.screenshot(join(shots, 'phone.png'), true);
   }
 
   // 8. v0.4: what was seen, the World Boss double spawn, Helltide regions and chest spots.
-  const seed = (list) => `localStorage.setItem('d4-tracker:v1:observations', ${JSON.stringify(JSON.stringify(list))});`;
-  const row = (kind, label) => `([...document.querySelectorAll('.event[data-kind="${kind}"] .facts dt')].find(d => d.textContent === '${label}')?.nextElementSibling?.textContent ?? '')`;
-  const advance = (page, ms) => page.eval(`(() => { const prev = Date.now; Date.now = () => prev() + ${ms}; })()`);
 
   // 8a. Every fourth World Boss brings a second one in an expansion region (11:00 UTC on the 24th is one).
   {
@@ -764,25 +1067,25 @@ try {
 
   // 8b. A boss logged for a spawn shows on the card as seen until that spawn is over, then on the Last line.
   {
-    // On the 26th, away from the real shared sightings: 08:30 and the next spawn at 12:00 UTC.
-    const list = [{ id: 'wb1', event: 'worldBoss', at: '2026-10-26T08:30:00Z', timing: 'start', boss: 'Ashava', place: 'Caen Adar', region: 'scosglen', recordedAt: '2026-10-26T07:35:00Z' }];
-    const page = await open('2026-10-26T07:50:00Z', { timezone: 'UTC', before: seed(list) });
+    // Season 16, away from the shared sightings: the 23:30 spawn (predicted Ashava), the next at 03:00 (predicted Azmodan).
+    const list = [{ id: 'wb1', event: 'worldBoss', at: '2026-12-02T23:30:00Z', timing: 'start', boss: 'Avarice', place: 'Caen Adar', region: 'scosglen', recordedAt: '2026-12-02T22:35:00Z' }];
+    const page = await open('2026-12-02T22:50:00Z', { timezone: 'UTC', before: seed(list) });
     const boss = await page.eval(row('worldBoss', 'Boss'));
-    check('a boss you logged for this spawn shows as seen', boss.startsWith('Ashava') && boss.includes('seen in game'), boss);
+    check('a boss you logged for this spawn shows as seen', boss.startsWith('Avarice') && boss.includes('seen in game'), boss);
     check('its arena shows as seen', (await page.eval(row('worldBoss', 'Location'))).startsWith('Caen Adar'));
     await advance(page, 45 * 60000);
     await page.waitFor(`${row('worldBoss', 'Boss')}.includes('predicted')`, 4000).catch(() => {});
-    // Ashava at Caen Adar re-pins the rotation: the next spawn is the second Ashava, in Kehjistan.
+    // Avarice where the order said Ashava moves it to the nearer Avarice: the next spawn is Ashava, not Azmodan.
     const next = await page.eval(row('worldBoss', 'Boss'));
     check('after the spawn the next one is predicted from the boss you saw', next === 'Ashava · predicted', next);
-    check('the Last line keeps what was seen', (await page.eval(row('worldBoss', 'Last'))).includes('Ashava, Caen Adar, Scosglen (seen)'), await page.eval(row('worldBoss', 'Last')));
+    check('the Last line keeps what was seen', (await page.eval(row('worldBoss', 'Last'))).includes('Avarice, Caen Adar, Scosglen (seen)'), await page.eval(row('worldBoss', 'Last')));
     await page.close();
-    const told = await open('2026-10-26T07:50:00Z', { timezone: 'UTC', before: seed([{ ...list[0], id: 'wb2', provenance: 'reported' }]) });
+    const told = await open('2026-12-02T22:50:00Z', { timezone: 'UTC', before: seed([{ ...list[0], id: 'wb2', provenance: 'reported' }]) });
     const reported = await told.eval(row('worldBoss', 'Boss'));
-    // Not checked in game, so it neither shows as seen nor moves the rotation: 08:30 stays Wandering Death.
-    check('a secondhand report is never shown as seen and does not move the prediction', reported === 'Wandering Death · predicted', reported);
+    // Not checked in game, so it neither shows as seen nor moves the order: 23:30 stays Ashava.
+    check('a secondhand report is never shown as seen and does not move the prediction', reported === 'Ashava · predicted', reported);
     const title = await told.eval(`([...document.querySelectorAll('.event[data-kind="worldBoss"] .facts dt')].find(d => d.textContent === 'Boss')?.nextElementSibling?.title ?? '')`);
-    check('the report is kept in the prediction\'s note', title.includes('Reported to you, not checked in game: Ashava'), title);
+    check('the report is kept in the prediction\'s note', title.includes('Reported to you, not checked in game: Avarice'), title);
     await told.close();
   }
 
@@ -794,65 +1097,42 @@ try {
     await page.eval(`(() => { const r = document.getElementById('sight-region'); r.value = 'hawezar'; document.querySelector('#sighting-dialog form').requestSubmit(); })()`);
     await sleep(300);
     check('the region you marked shows on the Helltide card as seen', (await page.eval(row('helltide', 'Region'))).startsWith('Hawezar · seen in game'), await page.eval(row('helltide', 'Region')));
-    check('the radar lights that region', await page.eval("document.querySelector('.atlas-region.hawezar').classList.contains('radar-helltide')"));
+    check('the radar lights that region', (await litRegions(page)) === 'hawezar:seen', await litRegions(page));
     await advance(page, 50 * 60000);
-    await page.waitFor(`${row('helltide', 'Region')}.includes('predicted')`, 4000).catch(() => {});
-    // The next Helltide (16:00) is predicted again: the mark does not move the cycle.
-    check('the mark expires when the Helltide ends, and the next one is predicted', (await page.eval(row('helltide', 'Region'))) === 'Dry Steppes and Skovos · predicted', await page.eval(row('helltide', 'Region')));
-    check('and the radar light goes out with it', !(await page.eval("document.querySelector('.atlas-region.hawezar').classList.contains('radar-helltide')")));
+    await page.waitFor(`!${row('helltide', 'Region')}.startsWith('Hawezar')`, 4000).catch(() => {});
+    check('the mark expires when the Helltide ends', !(await page.eval(row('helltide', 'Region'))).startsWith('Hawezar'), await page.eval(row('helltide', 'Region')));
+    check('and the radar light goes out with it', (await litRegions(page)) === '', await litRegions(page));
     await page.close();
   }
 
-  // 8d. Chest spots: listed, marked active, expiring when chests move, placed on the drawing, filtered.
+  // 8d. Chest spots in a region's panel: listed, marked active, expiring when the chests move.
   {
     const spot = { id: 'ch1', event: 'helltideChest', at: '2026-10-23T12:00:00Z', timing: 'none', region: 'fractured_peaks', place: 'Sarkova Pass, by the cellar', chest: 'mystery', recordedAt: '2026-10-23T12:00:00Z' };
     const page = await open('2026-10-24T15:10:00Z', { timezone: 'UTC', before: seed([spot]) });
-    const openRegion = (name) => openPlaces(page, name);
     check('the radar overview stays free of chest counts', !(await page.eval(text('.atlas-overview'))).includes('chest spot'));
-    await openRegion('Fractured Peaks');
+    await openPlaces(page, 'Fractured Peaks');
     const chestRow = `([...document.querySelectorAll('.chest-list li')].find(li => li.textContent.includes('Sarkova Pass'))?.textContent ?? '')`;
     check('a spot you logged is listed in its region, not verified now', (await page.eval(chestRow)).includes('Not verified now'), await page.eval(chestRow));
-    check('without a placement it has no pin', (await page.eval("document.querySelectorAll('.regional-art .pin').length")) === 0);
+    check('a spot has no pin and no placement button: the drawing has no positions', (await page.eval("document.querySelectorAll('.pin').length")) === 0
+      && (await page.eval(`[...document.querySelectorAll('.chest-list button')].map(b => b.textContent).join('|')`)) === 'Mark active now');
     await page.eval(`[...document.querySelectorAll('.chest-list li')].find(li => li.textContent.includes('Sarkova Pass')).querySelector('button.small').click()`);
     await sleep(200);
     check('Mark active now makes it active until the chests move at :30', /Active: you saw it at 3:1\d\s?PM, until about 3:30\s?PM/.test(await page.eval(chestRow)), await page.eval(chestRow));
-    // Place it: start placing, then click the drawing 40% across and halfway down.
-    await page.eval(`[...document.querySelectorAll('.chest-list li')].find(li => li.textContent.includes('Sarkova Pass')).querySelectorAll('button.small')[1].click()`);
-    await page.eval(`(() => { const el = document.querySelector('.regional-art'); const r = el.getBoundingClientRect();
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * 0.4, clientY: r.top + r.height * 0.5 })); })()`);
-    await sleep(200);
-    const pin = await page.eval(`(() => { const p = document.querySelector('.regional-art .pin.chest.active'); return p ? [parseFloat(p.style.left), parseFloat(p.style.top)] : null; })()`);
-    check('placing a spot puts an active pin where you clicked', !!pin && Math.abs(pin[0] - 40) < 1 && Math.abs(pin[1] - 50) < 1, JSON.stringify(pin));
-    const stored = JSON.parse(await page.eval("localStorage.getItem('d4-tracker:v1:observations')"));
-    check('the placement is saved with the drawing it was made on', stored.some((o) => o.pos && /^fractured_peaks:[0-9a-f]{8}$/.test(o.pos.art)), JSON.stringify(stored.map((o) => o.pos)));
-    await page.eval(`document.querySelector('.regional-art .pin.chest')?.click()`);
-    const detail = await page.eval(text('.map-info'));
-    check('clicking a pin shows where the spot came from and its status', detail.includes('From your own sightings only (3 so far)') && detail.includes('Placed on this drawing'), detail.slice(0, 300));
-    await page.eval(`[...document.querySelectorAll('.map-info button.link')].find(b => b.textContent.startsWith('Back to')).click()`);
-    await page.eval(`[...document.querySelectorAll('.conf-filter label')].find(l => l.textContent === 'Confirmed').querySelector('input').click()`);
-    await sleep(100);
-    check('hiding Confirmed hides your confirmed spot', (await page.eval(chestRow)) === '' && (await page.eval("document.querySelectorAll('.regional-art .pin.chest').length")) === 0);
-    check('and leaves the Inferred places listed', (await page.eval(text('.atlas-location-list'))).includes('World Boss arena'));
-    await page.eval(`[...document.querySelectorAll('.conf-filter label')].find(l => l.textContent === 'Confirmed').querySelector('input').click()`);
     if (shots) await page.screenshot(join(shots, 'v04-atlas-chests.png'), true);
     await advance(page, 21 * 60000);
     await page.waitFor(`${chestRow}.includes('Not verified now')`, 4000).catch(() => {});
     check('a mark expires when the chests move, and says not verified, never inactive', (await page.eval(chestRow)).includes('Not verified now') && !(await page.eval(text('.map-info'))).toLowerCase().includes('inactive'));
-    await page.eval(`[...document.querySelectorAll('.layers label')].find(x => x.textContent.includes('Helltide chests')).querySelector('input').click()`);
-    check('turning the chest layer off removes the chest section', (await page.eval("document.querySelector('.chest-section')")) === null);
     check('the chest pages make no outside requests', page.requests.every((u) => u.startsWith(origin) || u.startsWith('blob:') || u.startsWith('data:')));
     await page.close();
   }
 
-  // 8e. Realms: a chest marked on Seasonal is not shown as active for Eternal.
+  // 8e. Realms: the radar has no realm filter (a Seasonal or Eternal mark both show as active there).
   {
     const mark = { id: 'r1', event: 'helltideChest', at: '2026-10-24T15:05:00Z', timing: 'during', region: 'kehjistan', place: 'Gea Kul gate', chest: 'mystery', realm: 'seasonal', recordedAt: '2026-10-24T15:05:00Z' };
     const page = await open('2026-10-24T15:10:00Z', { timezone: 'UTC', prefs: { realm: 'eternal' }, before: seed([mark]) });
     await openPlaces(page, 'Kehjistan');
-    check('a Seasonal mark is not active for an Eternal player', (await page.eval(text('.chest-list'))).includes('Not verified now'));
-    await page.eval(`(() => { const s = document.querySelector('.chest-section select'); s.value = 'seasonal'; s.dispatchEvent(new Event('change')); })()`);
-    await sleep(100);
-    check('and is active for a Seasonal player', (await page.eval(text('.chest-list'))).includes('Active: you saw it'));
+    check('a mark shows as active whatever realm the sightings form last used, with no realm selector on the radar',
+      (await page.eval(text('.chest-list'))).includes('Active: you saw it') && !(await page.eval("!!document.querySelector('.chest-section select')")), await page.eval(text('.chest-list')));
     await page.close();
   }
 
@@ -883,6 +1163,7 @@ try {
   }
 
   // 9. The event radar: lights only what is known, for its window, the same story as the cards.
+  //    (October 24, before Season 16: one Helltide schedule, both kinds of region in it.)
   {
     const S = (id, rest) => ({ id, recordedAt: '2026-10-24T10:30:00Z', ...rest });
     const scene = [
@@ -893,53 +1174,40 @@ try {
       S('l1', { event: 'legion', at: '2026-10-24T10:45:00Z', timing: 'start', place: 'Kor Dragan', region: 'fractured_peaks' }),
       S('r1', { event: 'worldBoss', at: '2026-10-24T11:00:00Z', timing: 'start', boss: 'Azmodan', region: 'scosglen', provenance: 'reported' }),
     ];
-    const lit = (page) => page.eval("[...document.querySelectorAll('.atlas-region.radar-helltide')].map(g => g.classList[1]).sort().join(',')");
-    const dots = (page) => page.eval("[...document.querySelectorAll('.radar-dot')].map(d => `${d.classList.contains('boss') ? 'boss' : 'legion'}:${d.dataset.region}:${d.classList.contains('pulse')}`).sort().join(',')");
 
     const page = await open('2026-10-24T10:40:00Z', { timezone: 'UTC', before: seed(scene) });
-    check('the radar lights both regions with a Helltide on', (await lit(page)) === 'hawezar,nahantu', await lit(page));
-    check('gold dots for both World Bosses and a violet dot for the Legion, all pulsing this close',
-      (await dots(page)) === 'boss:kehjistan:true,boss:nahantu:true,legion:fractured_peaks:true', await dots(page));
-    check('a reported region stays dark: no light and no dot in Scosglen',
-      !(await page.eval("document.querySelector('.atlas-region.scosglen').classList.contains('radar-helltide') || !!document.querySelector('.radar-dot[data-region=\"scosglen\"]')")));
+    check('the radar lights both regions with a Helltide seen in them, solid', (await litRegions(page)) === 'hawezar:seen,nahantu:seen', await litRegions(page));
+    check('both World Bosses and the Legion seen show on the map, pulsing this close', (await mapRows(page))
+      === 'helltide:hawezar:seen,helltide:nahantu:seen,legion:fractured_peaks:seen:pulse,worldBoss:kehjistan:seen:pulse,worldBoss:nahantu:seen:pulse', await mapRows(page));
+    const bossLine = await page.eval(`[...document.querySelectorAll('.radar-row.worldBoss')].find(t => t.dataset.region === 'kehjistan')?.textContent`);
+    check('a World Boss seen shows its boss and time, marked solid', bossLine === '◆ Ashava 11:00 AM', bossLine);
+    check('a reported region stays dark: no light and no line in Scosglen', !(await mapRows(page)).includes('scosglen') && !(await litRegions(page)).includes('scosglen'));
     const card = await page.eval(row('worldBoss', 'Location'));
-    check('the World Boss card and the radar tell the same story', card.startsWith('Seared Basin, Kehjistan') && (await dots(page)).includes('boss:kehjistan'), card);
-    check('several events in one region keep their own indicators', await page.eval("document.querySelector('.atlas-region.nahantu').classList.contains('radar-helltide') && !!document.querySelector('.radar-dot.boss[data-region=\"nahantu\"]')"));
-    await page.eval("[...document.querySelectorAll('.atlas-region')].find(x => x.getAttribute('aria-label').startsWith('Kehjistan')).dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+    check('the World Boss card and the radar tell the same story', card.startsWith('Seared Basin, Kehjistan') && (await mapRows(page)).includes('worldBoss:kehjistan'), card);
+    await selectRegion(page, 'kehjistan');
     const panel = await page.eval(text('.map-info'));
-    check('selecting a region lists its events with time and confidence', panel.includes('World Boss: Ashava, Kehjistan, 11:00 AM: seen in game (Confirmed)'), panel);
+    check('selecting a region lists its events with time and how they are known', panel.includes('World Boss: Ashava, Kehjistan, 11:00 AM: seen in game'), panel);
     const ring = await page.eval("(() => { const g = document.querySelector('.atlas-region.kehjistan'); g.focus(); return getComputedStyle(g).outlineStyle; })()");
     check('a clicked region shows no focus rectangle', ring === 'none', ring);
-    const keyboard = await page.eval("(() => { const g = document.querySelector('.atlas-region.dry_steppes'); g.focus({ focusVisible: true }); return `${g.matches(':focus-visible')}|${getComputedStyle(g).outlineStyle}|${getComputedStyle(g.querySelector('path')).strokeWidth}`; })()");
-    check('keyboard focus still shows, as the region\'s own outline', keyboard === 'true|none|3px', keyboard);
-    check('a marker carries a tooltip with the event, time and confidence', (await page.eval("document.querySelector('.radar-dot.legion title').textContent")).includes('Legion: Kor Dragan, Fractured Peaks, 10:45 AM: seen in game (Confirmed)'));
-    await page.emulateMedia([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-    const motion = await page.eval(`(() => { const a = document.querySelector('.atlas-region.radar-helltide path'); const b = document.querySelector('.radar-dot.pulse .ring');
-      return a && b ? getComputedStyle(a).animationName + '/' + getComputedStyle(b).animationName : 'missing'; })()`);
-    check('reduced motion: nothing breathes or pulses', motion === 'none/none', motion);
-    await page.eval("[...document.querySelectorAll('.radar-chips label')].find(l => l.textContent.includes('World Bosses')).querySelector('input').click()");
-    check('the phone summary is not shown on a desktop', await page.eval("!!document.querySelector('.radar-summary') && getComputedStyle(document.querySelector('.radar-summary')).display === 'none'"));
-    check('turning World Bosses off removes their dots, and is remembered', !(await dots(page)).includes('boss') && await page.eval("JSON.parse(localStorage.getItem('d4-tracker:v1:prefs')).radar.worldBoss === false"));
+    const keyboard = await page.eval("(() => { const g = document.querySelector('.atlas-region.dry_steppes'); g.focus({ focusVisible: true }); return `${g.matches(':focus-visible')}|${getComputedStyle(g).outlineStyle}|${getComputedStyle(g.querySelector('.region-land')).strokeWidth}`; })()");
+    check('keyboard focus still shows, as the region\'s own outline', keyboard === 'true|none|3.5px', keyboard);
+    check('each region says its events in words for screen readers', (await page.eval("document.querySelector('.atlas-region.fractured_peaks').getAttribute('aria-label')"))
+      .includes('Legion: Kor Dragan, Fractured Peaks, 10:45 AM: seen in game'));
+    await page.eval("document.querySelector('.radar-key .chip.worldBoss input').click()");
+    check('turning World Bosses off removes their lines, and is remembered', !(await mapRows(page)).includes('worldBoss') && await page.eval("JSON.parse(localStorage.getItem('d4-tracker:v1:prefs')).radar.worldBoss === false"));
     if (shots) await page.screenshot(join(shots, 'radar.png'), { height: 1240 });
     await page.close();
 
-    // The World Boss arena is not predicted: a predicted boss alone puts nothing on the radar, and the
+    // The World Boss arena is not predicted: a predicted boss alone puts nothing on the map, and the
     // card points to the in-game map instead. (Fresh prefs: World Bosses were just switched off.)
     const ahead = await open('2026-10-24T17:40:00Z', { timezone: 'UTC', prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
-    check('a predicted boss alone puts no World Boss dot on the radar', !(await dots(ahead)).includes('boss'), await dots(ahead));
-    const legend = (p) => p.eval("[...document.querySelectorAll('.radar-legend li')].map(li => li.className + ': ' + li.textContent).join(' | ')");
-    check('the legend lists only what the radar shows: the Helltide, and no dots', (await legend(ahead)) === 'helltide: Red outline: a Helltide is on there now.', await legend(ahead));
-    const outline = await ahead.eval("(() => { const p = document.querySelector('.atlas-region.radar-helltide path'); if (!p) return 'no lit region'; const s = getComputedStyle(p); return `${s.stroke}|${s.strokeDasharray}`; })()");
-    check('the Helltide region has a red dashed outline', outline.startsWith('rgb(224, 50, 43)|') && !outline.endsWith('|none'), outline);
-    check('the card keeps the predicted boss and hides the unknown arena', (await ahead.eval(row('worldBoss', 'Boss'))) === 'Azmodan · predicted'
-      && await ahead.eval(`[...document.querySelectorAll('.event[data-kind="worldBoss"] .facts dt')].find(d => d.textContent === 'Location').hidden`), await ahead.eval(row('worldBoss', 'Boss')));
-    if (shots) await ahead.screenshot(join(shots, 'radar-predicted.png'), { height: 1240 });
+    check('no World Boss line on the map without a place for it', !(await mapRows(ahead)).includes('worldBoss'), await mapRows(ahead));
+    const keys = await ahead.eval("[...document.querySelectorAll('.radar-basis .key')].map(k => k.textContent).join('|')");
+    const bases = new Set((await mapRows(ahead)).split(',').filter(Boolean).map((r) => r.split(':')[2]));
+    check('the key lists only what the drawing shows', keys === ['seen', 'predicted', 'possible'].filter((b) => bases.has(b)).map((b) => ({ seen: 'Seen in game', predicted: 'Predicted', possible: 'One of these' })[b]).join('|'), `${keys} / ${[...bases]}`);
+    check('the World Boss switch waits until something of it can show', await ahead.eval("document.querySelector('.radar-key .chip.worldBoss').hidden"));
+    check('the card hides the unknown arena', await ahead.eval(`[...document.querySelectorAll('.event[data-kind="worldBoss"] .facts dt')].find(d => d.textContent === 'Location').hidden`));
     await ahead.close();
-    const double = await open('2026-10-25T00:40:00Z', { timezone: 'UTC', width: 390, height: 844, mobile: true, prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
-    check('a double spawn lights no predicted region either', !(await dots(double)).includes('boss'), await dots(double));
-    const line = await double.eval("[...document.querySelectorAll('.radar-summary li')].filter(li => li.offsetParent !== null).map(li => li.textContent).join(' | ')");
-    check('the phone summary lists the predicted Helltides and no World Boss', line === 'Helltide: Fractured Peaks (Predicted), Skovos (Predicted) · until 12:55 AM', line);
-    await double.close();
 
     // The map hint: under the World Boss countdown from 60 minutes before, under the Legion's from 10,
     // gone at the start. Checked across each threshold and each start on a running clock.
@@ -975,46 +1243,29 @@ try {
     check('compact view keeps to the countdowns: no map hint there', (await hint(compactHint, 'legion')) === '');
     await compactHint.close();
 
-    // One click marks the Helltide in progress: the region lights and breathes until it ends, and the card agrees.
-    const mark = await open('2026-10-24T15:10:00Z', { timezone: 'UTC', prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
-    check('before any mark, the predicted region is lit, dashed and labeled Predicted', (await lit(mark)) === 'scosglen'
-      && await mark.eval("document.querySelector('.atlas-region.scosglen').classList.contains('inferred')")
-      && (await mark.eval(text('.radar-text.helltide'))).endsWith('(Predicted)'), `${await lit(mark)} ${await mark.eval(text('.radar-text.helltide'))}`);
-    await mark.eval("document.querySelector('.atlas-region.hawezar').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
-    const offered = await mark.eval("[...document.querySelectorAll('.map-info button')].map(b => b.textContent).join('|')");
-    check('a selected region offers "Helltide is here" while a Helltide is on', offered.startsWith('Helltide is here|'), offered);
-    await mark.eval("[...document.querySelectorAll('.map-info button')].find(b => b.textContent === 'Helltide is here')?.click()");
-    await mark.waitFor("!!document.querySelector('.atlas-region.hawezar.radar-helltide')", 3000).catch(() => {});
-    check('one click lights that region, in place of the prediction', (await lit(mark)) === 'hawezar'
-      && !(await mark.eval("document.querySelector('.atlas-region.hawezar').classList.contains('inferred')")), await lit(mark));
-    const breath = await mark.eval("(() => { const a = document.querySelector('.atlas-region.hawezar.radar-helltide path')?.getAnimations()[0]; return a ? `${a.animationName}:${a.playState}` : 'none'; })()");
-    check('and its outline breathes', breath === 'radar-breathe:running', breath);
-    check('the Helltide card shows the region as seen', (await mark.eval(row('helltide', 'Region'))) === 'Hawezar · seen in game', await mark.eval(row('helltide', 'Region')));
-    check('once marked, the button goes', !(await mark.eval(text('.map-info'))).includes('Helltide is here'), await mark.eval(text('.map-info')));
-    await advance(mark, 46 * 60000);
-    await mark.waitFor("!document.querySelector('.atlas-region.radar-helltide')", 4000).catch(() => {});
-    check('the light goes out when the Helltide ends', (await lit(mark)) === '', await lit(mark));
-    check('and between Helltides there is nothing to mark', !(await mark.eval(text('.map-info'))).includes('Helltide is here'), await mark.eval(text('.map-info')));
-    await mark.close();
-
-    // Legion candidates: the next Legion's group on the card, switching at its start; never a radar light.
+    // Legion candidates: the next Legion's group on the card, switching at its start; on the map, its regions as one of these.
     const cands = (p) => p.eval(`[...document.querySelectorAll('.event[data-kind="legion"] details.candidates li')].map(li => li.textContent).join(' | ')`);
     const lgNext = await open('2026-10-24T19:54:57Z', { timezone: 'UTC', prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
     check('the Legion card lists the four possible sites of the next Legion (group B at 19:55)', (await cands(lgNext)) === "Haunted Wreckage, Hawezar | Crusader's Monument, Hawezar | Norgoi Vigil, Dry Steppes | Temple of Rot, Dry Steppes", await cands(lgNext));
-    check('a group of candidates puts no Legion dot on the radar', !(await dots(lgNext)).includes('legion'), await dots(lgNext));
+    const groupRows = (await mapRows(lgNext)).split(',').filter((r) => r.startsWith('legion:')).join(',');
+    check('the group\'s regions show on the map as one of these, never one site as seen or predicted', groupRows === 'legion:dry_steppes:possible,legion:hawezar:possible', groupRows);
+    const groupLine = await lgNext.eval(`[...document.querySelectorAll('.radar-row.legion')].find(t => t.dataset.region === 'hawezar')?.textContent`);
+    check('each says it is one of two regions', groupLine === '◇ Legion 7:55 PM · 1 of 2 regions', groupLine);
     await lgNext.waitFor(`[...document.querySelectorAll('.event[data-kind="legion"] details.candidates li')][0]?.textContent === 'Kor Dragan, Fractured Peaks'`, 6000).catch(() => {});
     check('at its start the card moves on to the next Legion and its group (A, 20:20)', (await cands(lgNext)) === "Kor Dragan, Fractured Peaks | Carrowcrest Ruins, Scosglen | Dilapidated Aqueducts, Kehjistan | Alcarnus, Kehjistan", await cands(lgNext));
     await lgNext.close();
     const lgSeen = await open('2026-10-24T19:50:00Z', { timezone: 'UTC', prefs: {}, before: seed([S('lg1', { event: 'legion', at: '2026-10-24T19:55:00Z', timing: 'start', place: 'Haunted Wreckage', region: 'hawezar' })]) });
-    const lgLegend = await lgSeen.eval("[...document.querySelectorAll('.radar-legend li')].map(li => li.className).join(',')");
-    check('with a Legion seen in game, the legend adds the violet dot', lgLegend === 'helltide,legion', lgLegend);
+    check('with a Legion seen in game, the key adds Seen in game', (await lgSeen.eval("[...document.querySelectorAll('.radar-basis .key')].map(k => k.textContent).join('|')")).startsWith('Seen in game'));
     check('a Legion site seen in game shows on the card in place of the candidates', (await lgSeen.eval(row('legion', 'Location'))) === 'Haunted Wreckage, Hawezar · seen in game', await lgSeen.eval(row('legion', 'Location')));
-    check('and lights a Legion dot in its region', (await dots(lgSeen)).includes('legion:hawezar'), await dots(lgSeen));
+    const seenRows = (await mapRows(lgSeen)).split(',').filter((r) => r.startsWith('legion:')).join(',');
+    check('and on the map in its region, solid, in place of the group\'s possible regions', seenRows === 'legion:hawezar:seen:pulse', seenRows);
     await lgSeen.close();
     const lgBoth = await open('2026-10-24T20:15:00Z', { timezone: 'UTC', prefs: {}, before: seed([S('lg2', { event: 'legion', at: '2026-10-24T20:20:00Z', timing: 'start', place: 'Chakhir', region: 'nahantu' })]) });
     const bothSummary = await lgBoth.eval(text('.event[data-kind="legion"] details.candidates summary'));
     check('an expansion Legion seen at the same time keeps the base-game candidates and shows beside them', bothSummary === '4 candidates · predicted · also Chakhir, Nahantu (seen)', bothSummary);
-    check('and lights its own Legion dot, in Nahantu', (await dots(lgBoth)).includes('legion:nahantu'), await dots(lgBoth));
+    const bothRows = (await mapRows(lgBoth)).split(',').filter((r) => r.startsWith('legion:')).join(',');
+    check('and on the map: its own line in Nahantu, solid, and the base-game group still one of these', bothRows
+      === 'legion:fractured_peaks:possible,legion:kehjistan:possible,legion:nahantu:seen:pulse,legion:scosglen:possible', bothRows);
     check('before the expansion order\'s pin, no expansion site is predicted', (await lgBoth.eval("document.querySelector('.event[data-kind=\"legion\"] .candidates-expansion').hidden")) === true);
     await lgBoth.close();
 
@@ -1029,7 +1280,8 @@ try {
     check('it is its own line after the four candidates, not one of them', !xBox.inList && xBox.items === 4, JSON.stringify(xBox));
     check('Cosmic Archives (00:30 UTC) shows as Predicted with its visibility caveat, then the group\'s other expansion site',
       xBox.text === 'Expansion: Cosmic Archives, Skovos · Predicted · shows once its stronghold is cleared | Expansion: Siege of Chakhir Ruins, Nahantu', xBox.text);
-    check('a predicted expansion site puts no Legion dot on the radar', !(await dots(lgX)).includes('legion'), await dots(lgX));
+    const xMap = await lgX.eval(`[...document.querySelectorAll('.radar-row.legion')].find(t => t.dataset.region === 'skovos')?.textContent`);
+    check('the predicted expansion site shows on the map in its region, labeled Predicted', xMap === '◇ Cosmic Archives 12:30 AM · Predicted', xMap);
     const xTrust = await lgX.eval(text('.event[data-kind="legion"] .trust'));
     check('and adds no badge to the Legion card\'s trust row', !xTrust.includes('Expansion'), xTrust);
     const xAbout = await lgX.eval(text('.event[data-kind="legion"] details.about'));
@@ -1050,6 +1302,9 @@ try {
     const xPhone = await open('2026-10-25T00:25:00Z', { timezone: 'UTC', width: 390, height: 844, mobile: true, prefs: {}, before: "localStorage.removeItem('d4-tracker:v1:observations')" });
     const phoneNotes = await xPhone.eval("document.querySelectorAll('#timeline-panel .tl-note').length");
     check('on a 390 px phone no expansion note is split across lines', phoneNotes > 0 && (await xPhone.eval(split)).length === 0, `${phoneNotes} notes; split ${JSON.stringify(await xPhone.eval(split))}`);
+    // A double spawn's second boss is in Nahantu or Skovos: on a phone the strip says so.
+    const xStrip = await xPhone.eval("document.querySelector('.strip-row[data-kind=\"worldBoss\"] .strip-where')?.textContent ?? ''");
+    check('on a phone the strip names the second boss\'s possible regions at a double spawn', xStrip === 'second boss in Nahantu or Skovos', xStrip);
     await xPhone.close();
     const spanOf = () => lgX.eval(`(() => { const li = [...document.querySelectorAll('#timeline-panel li')]; const s = document.querySelector('.tl-hours');
       return { hours: s.value, offered: [...s.options].map(o => o.textContent).join('/'), rows: li.length, lastIn: Number(li.at(-1).dataset.start) - Date.now() }; })()`);
@@ -1068,8 +1323,9 @@ try {
     await lgX.eval(`document.querySelector('.tl-picks [data-pick="worldBoss"]').click()`);
     const wbRows = await pickRows();
     const wbSpan = await spanOf();
-    check('World Boss picked: its 7 spawns in the next 24 hours by default, each with its predicted boss', wbSpan.hours === '24' && wbRows.length === 7
-      && wbRows.every((r) => /^worldBoss:\S/.test(r)), `${JSON.stringify(wbSpan)} ${JSON.stringify(wbRows)}`);
+    // Before the Season 16 pin no boss is predicted: the spawns are listed plainly.
+    check('World Boss picked: its 7 spawns in the next 24 hours by default', wbSpan.hours === '24' && wbRows.length === 7
+      && wbRows.every((r) => r.startsWith('worldBoss:')), `${JSON.stringify(wbSpan)} ${JSON.stringify(wbRows)}`);
     check('the World Boss offers up to 72 hours', wbSpan.offered === '6 hours/12 hours/24 hours/48 hours/72 hours', wbSpan.offered);
     await setHours(72);
     check('72 hours of World Bosses is 21 spawns, and each pick keeps its own choice', (await pickRows()).length === 21
@@ -1077,7 +1333,7 @@ try {
     await setHours(24);
     await lgX.eval(`document.querySelector('.tl-picks [data-pick="helltide"]').click()`);
     const htRows = await pickRows();
-    check('Helltide picked: each hour with its regions', htRows.length === 6 && htRows[0] === 'helltide:Scosglen' && htRows[1] === 'helltide:Dry Steppes and Nahantu', JSON.stringify(htRows));
+    check('Helltide picked: each hour, with no region before the Season 16 pin', htRows.length === 6 && htRows.every((r) => r === 'helltide:'), JSON.stringify(htRows));
     check('the pick is kept in the settings', (await lgX.eval(`JSON.parse(localStorage.getItem('d4-tracker:v1:prefs')).comingUp`)) === 'helltide');
     await lgX.eval(`document.querySelector('.tl-picks [data-pick="all"]').click()`);
     check('All shows every event again', (await picks()).startsWith('All*') && new Set((await pickRows()).map((r) => r.split(':')[0])).size === 3);
@@ -1096,27 +1352,26 @@ try {
 
     // Lead-up windows and expiry: 40 minutes before the World Boss nothing shows; the Legion 25 minutes out does not either.
     const early = await open('2026-10-24T10:20:00Z', { timezone: 'UTC', before: seed(scene) });
-    check('no spawn marker before its lead-up window', (await dots(early)) === '', await dots(early));
-    check('with only the Helltides lit, the summary has only the Helltide line', (await early.eval("[...document.querySelectorAll('.radar-summary li')].map(li => li.className).join(',')")) === 'helltide');
+    // (10:20 is itself a Legion start: its group's regions show; the spawns seen for 10:45 and 11:00 do not yet.)
+    check('no spawn seen in game shows before its lead-up window', !/(legion|worldBoss):[a-z_]+:seen/.test(await mapRows(early)), await mapRows(early));
     await early.close();
     const longLead = await open('2026-10-24T10:05:00Z', { timezone: 'UTC', prefs: { radarLead: { worldBoss: 60, legion: 10 } }, before: seed(scene) });
-    check('a longer lead-up shows the World Boss earlier, without a pulse until 30 minutes before', (await dots(longLead)) === 'boss:kehjistan:false,boss:nahantu:false', await dots(longLead));
+    const longRows = (await mapRows(longLead)).split(',').filter((r) => r.startsWith('worldBoss:')).join(',');
+    check('a longer lead-up shows the World Boss earlier, without a pulse until 30 minutes before', longRows === 'worldBoss:kehjistan:seen,worldBoss:nahantu:seen', longRows);
     await longLead.close();
     const after = await open('2026-10-24T11:11:00Z', { timezone: 'UTC', width: 390, height: 844, mobile: true, before: seed(scene) });
-    // At 11:11 the 10:00 Helltide and the 11:00 spawn are over; only the 11:00 Helltide's prediction is lit.
-    check('everything seen goes out once its event is over', (await dots(after)) === '' && (await lit(after)) === 'dry_steppes', `${await dots(after)} / ${await lit(after)}`);
-    const afterSummary = await after.eval("[...document.querySelectorAll('.radar-summary li')].map(li => li.className + ': ' + li.textContent).join(' | ')");
-    check('and the summary has just that line, labeled Predicted', afterSummary.startsWith('helltide: ') && afterSummary.includes('Dry Steppes (Predicted)') && !afterSummary.includes('|'), afterSummary);
+    // At 11:11 the 10:00 Helltide and the 11:00 spawn are over, and nothing is predicted before Season 16.
+    check('everything seen goes out once its event is over', !/worldBoss|helltide/.test(await mapRows(after)) && (await litRegions(after)) === '', `${await mapRows(after)} / ${await litRegions(after)}`);
     await after.close();
 
     // Phone and compact.
     const phone = await open('2026-10-24T10:40:00Z', { timezone: 'UTC', width: 390, height: 844, mobile: true, before: seed(scene) });
-    check('the radar fits a phone without sideways scrolling', (await phone.eval('document.documentElement.scrollWidth - innerWidth')) <= 0 && (await lit(phone)) === 'hawezar,nahantu');
-    const summary = await phone.eval("[...document.querySelectorAll('.radar-summary li')].filter(li => li.offsetParent !== null).map(li => li.textContent).join(' | ')");
-    check('on a phone, one summary line per event type, exactly what the radar lights',
-      summary === 'Helltide: Hawezar, Nahantu · until 10:55 AM | World Boss 11:00 AM: Ashava, Kehjistan; Avarice, Nahantu | Legion 10:45 AM: Kor Dragan, Fractured Peaks', summary);
-    await phone.eval("[...document.querySelectorAll('.radar-chips label')].find(l => l.textContent.includes('Legion')).querySelector('input').click()");
-    check('switching an event off removes its summary line too', !(await phone.eval(text('.radar-summary'))).includes('Legion'));
+    check('the radar fits a phone without sideways scrolling', (await phone.eval('document.documentElement.scrollWidth - innerWidth')) <= 0 && (await litRegions(phone)) === 'hawezar:seen,nahantu:seen');
+    const phoneStrip = await stripText(phone);
+    check('on a phone the strip names what the drawing lights: the Helltide, both World Bosses, the Legion',
+      phoneStrip === 'helltide: Hawezar · Nahantu | worldBoss: Ashava, Kehjistan · Avarice, Nahantu | legion: Kor Dragan, Fractured Peaks', phoneStrip);
+    await phone.eval("document.querySelector('.radar-key .chip.legion input').click()");
+    check('switching an event off removes its strip row too', !(await stripText(phone)).includes('legion:'));
     if (shots) await phone.screenshot(join(shots, 'radar-phone.png'), true);
     await phone.close();
     const compact = await open('2026-10-24T10:40:00Z', { timezone: 'UTC', prefs: { compact: true }, before: seed(scene) });

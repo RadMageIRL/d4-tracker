@@ -136,13 +136,3 @@ export function observedHelltideRegions(observations: Observation[], helltide: S
   }
   return [...out].map(([region, basis]) => ({ region, basis }));
 }
-
-/** FNV-1a, 32 bits, as 8 hex digits: a short fingerprint of one atlas drawing. */
-export function artHash(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, '0');
-}

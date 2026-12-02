@@ -48,8 +48,8 @@ export interface MapLayout {
 }
 
 export interface MapData {
+  /** One sentence under the drawing. */
   banner: string;
-  intro: string;
   regions: MapRegion[];
   markers: MapMarker[];
 }

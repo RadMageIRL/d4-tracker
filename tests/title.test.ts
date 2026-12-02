@@ -23,8 +23,8 @@ describe('tab title', () => {
   });
 
   it('counts a running Helltide down to its end when Helltide is chosen', () => {
-    expect(tabTitle(at(now), 'helltide', true)).toBe(`Base-game Helltide 40:30 left - ${APP_TITLE}`);
-    expect(tabTitle(at(now), 'helltide', false)).toBe(`Base-game Helltide 41 min left - ${APP_TITLE}`);
+    expect(tabTitle(at(now), 'helltide', true)).toBe(`Helltide 40:30 left - ${APP_TITLE}`);
+    expect(tabTitle(at(now), 'helltide', false)).toBe(`Helltide 41 min left - ${APP_TITLE}`);
   });
 
   it('is just the app name when turned off or when nothing is shown', () => {
@@ -34,7 +34,7 @@ describe('tab title', () => {
 
   it('picks the next event among those passed in (hidden cards are left out by the caller)', () => {
     const noLegion = at(now).filter((s) => s.kind !== 'legion');
-    expect(tabTitle(noLegion, 'next', true)).toBe(`Base-game Helltide 45:30 - ${APP_TITLE}`);
+    expect(tabTitle(noLegion, 'next', true)).toBe(`Helltide 45:30 - ${APP_TITLE}`);
   });
 });
 
@@ -49,7 +49,7 @@ describe('document title', () => {
 
   it('counts down in whole minutes when the main window\'s tab is in the background', () => {
     expect(documentTitle(at(now), 'next', false, false, PAGE)).toBe(`Legion in 6 min - ${APP_TITLE}`);
-    expect(documentTitle(at(now), 'helltide', false, false, PAGE)).toBe(`Base-game Helltide 41 min left - ${APP_TITLE}`);
+    expect(documentTitle(at(now), 'helltide', false, false, PAGE)).toBe(`Helltide 41 min left - ${APP_TITLE}`);
   });
 
   it('counts down in the pop-out, with seconds while it is in view', () => {
@@ -61,5 +61,24 @@ describe('document title', () => {
     expect(documentTitle(at(now), 'off', false, false, PAGE)).toBe(PAGE);
     expect(documentTitle(at(now), 'off', true, true, PAGE)).toBe(PAGE);
     expect(documentTitle([], 'next', false, true, PAGE)).toBe(PAGE);
+  });
+});
+
+// Season 16: two Helltides at once (base game from the hour, Nahantu or Skovos from the half hour).
+// The title counts down to the next changeover of either one (decision D7).
+describe('tab title with two Helltides (Season 16)', () => {
+  // 2026-12-02 18:10:00 UTC: the Nahantu or Skovos Helltide changes over at 18:30, the base one at
+  // 19:00, the Legion starts at 18:30, the World Boss spawns at 20:00.
+  const s16 = Date.UTC(2026, 11, 2, 18, 10);
+
+  it('counts a chosen Helltide down to the next changeover of either track', () => {
+    expect(tabTitle(at(s16), 'helltide', true)).toBe(`Helltide 20:00 left - ${APP_TITLE}`);
+    expect(tabTitle(at(s16 + 25 * 60000), 'helltide', true)).toBe(`Helltide 25:00 left - ${APP_TITLE}`);
+  });
+
+  it('lets a Helltide changeover be the next event when it comes first', () => {
+    const noLegion = at(s16).filter((s) => s.kind !== 'legion');
+    expect(tabTitle(noLegion, 'next', true)).toBe(`Helltide 20:00 - ${APP_TITLE}`);
+    expect(tabTitle(at(s16 + 21 * 60000), 'next', false)).toBe(`Legion in 24 min - ${APP_TITLE}`);
   });
 });

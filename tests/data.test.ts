@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENTS, LOCATIONS, REGISTERED_RULES, ROTATIONS, SEASONS, SHARED_SIGHTINGS } from '../src/data';
+import { EVENTS, LOCATIONS, MAP_DATA, REGISTERED_RULES, ROTATIONS, SEASONS, SHARED_SIGHTINGS } from '../src/data';
 import {
   checkEvents, checkLocations, checkRotations, checkSeasons, type EventsFile, type LocationsFile, type RotationsFile, type RuleRecord,
 } from '../src/data/schema';
@@ -131,6 +131,33 @@ describe('the checks catch bad edits', () => {
     const copy = bad.legionSites.find((s) => s.name === 'Cosmic Archives')!;
     copy.sources = copy.sources.filter((id) => bad.sources[id]?.kind !== 'observation');
     expect(checkLocations(bad).join()).toMatch(/confirmed needs a Blizzard source or our own observation/);
+  });
+
+  it('confirms Nahantu and Skovos as Helltide regions by Blizzard words naming them in the data, leaves the base-game five inferred, and shows neither label', () => {
+    const group = (id: string) => LOCATIONS.helltideRegions.find((g) => g.regions.includes(id))!;
+    expect(group('nahantu').confidence).toBe('confirmed');
+    expect(group('skovos')).toBe(group('nahantu'));
+    const quotes = group('nahantu').sources.map((id) => LOCATIONS.sources[id]).filter((s) => s?.kind === 'blizzard').map((s) => s!.quote);
+    expect(quotes.some((q) => /Nahantu or Skovos/.test(q ?? ''))).toBe(true);
+    // Blizzard says "base game zones" and "the original zones", never a region's name.
+    for (const id of ['fractured_peaks', 'scosglen', 'dry_steppes', 'hawezar', 'kehjistan']) expect(group(id).confidence).toBe('inferred');
+    expect(LOCATIONS.helltideRegions.flatMap((g) => g.regions).sort()).toEqual(LOCATIONS.regions.map((r) => r.id).sort());
+    const kehjistan = MAP_DATA.regions.find((r) => r.id === 'kehjistan')!;
+    const nahantu = MAP_DATA.regions.find((r) => r.id === 'nahantu')!;
+    // The region panel states the mechanic plainly, with no confidence word; the data keeps it.
+    for (const r of [nahantu, kehjistan]) expect(r.helltideNote).toMatch(/^Can host a Helltide\. /);
+    expect(MAP_DATA.regions.map((r) => r.helltideNote).join(' ')).not.toMatch(/Confirmed|Inferred|Unknown/);
+  });
+
+  it('refuses a Helltide region group that is confirmed by a community list, names a region twice or an unknown one', () => {
+    const bad: LocationsFile = clone(LOCATIONS);
+    bad.helltideRegions[1]!.confidence = 'confirmed';
+    bad.helltideRegions[1]!.sources = ['community-research'];
+    bad.helltideRegions[0]!.regions.push('kehjistan', 'atlantis');
+    const problems = checkLocations(bad).join('\n');
+    expect(problems).toMatch(/helltideRegions .*: confirmed needs a Blizzard source or our own observation/);
+    expect(problems).toMatch(/kehjistan is in more than one group/);
+    expect(problems).toMatch(/unknown region atlantis/);
   });
 
   it('rejects a confirmed arena backed only by a community list', () => {

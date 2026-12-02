@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IntelligenceDetailsSource } from '../src/adapters/intelligence';
 import { bossNames, DETAIL_REASONS, eventDefinitions, EVENTS, HELLTIDE_CYCLES, LOCATIONS, ROTATIONS } from '../src/data';
 import { checkRotations, type RotationsFile } from '../src/data/schema';
-import type { EventKind } from '../src/engine/events';
+import type { EventKind, TrackId } from '../src/engine/events';
 import type { Observation } from '../src/engine/observations';
 import { cycleAt, type Cycle } from '../src/engine/rotation';
 import type { Segment } from '../src/engine/segments';
@@ -24,18 +24,18 @@ describe('a Helltide region cycle', () => {
   });
 });
 
-describe('the Helltide region cycles in the data', () => {
+describe('the Helltide region cycle in the data (Season 16)', () => {
+  // The order the records fitted before Season 16; Season 16 moved its place in it, not the order.
   const ORDER = ['fractured_peaks', 'scosglen', 'dry_steppes', 'kehjistan', 'hawezar'];
   const base = HELLTIDE_CYCLES.base!;
-  const expansion = HELLTIDE_CYCLES.expansion!;
+  const REPORTED = at('2026-12-02T03:00:00Z');
 
-  it('pass the data checks, and the checks refuse bad cycles', () => {
+  it('passes the data checks, and the checks refuse bad cycles', () => {
     expect(checkRotations(ROTATIONS, EVENTS, LOCATIONS)).toEqual([]);
     const bad = structuredClone(ROTATIONS) as RotationsFile;
     bad.helltide!.base.cycle[0] = null;
     bad.helltide!.base.cycle[1] = 'nahantu';
-    bad.helltide!.expansion!.cycle = [null, 'scosglen'];
-    bad.helltide!.expansion!.pin.position = 2;
+    bad.helltide!.expansion = { cycle: [null, 'scosglen'], pin: { start: '2026-12-02T03:30:00Z', position: 2 } };
     const problems = checkRotations(bad, EVENTS, LOCATIONS).join('\n');
     expect(problems).toMatch(/helltide rotation base step 0: null is not a base-game region/);
     expect(problems).toMatch(/helltide rotation base step 1: nahantu is not a base-game region/);
@@ -43,100 +43,104 @@ describe('the Helltide region cycles in the data', () => {
     expect(problems).toMatch(/helltide rotation expansion pin: position must be 0 to 1/);
   });
 
-  it('are pinned on the hour', () => {
+  it('is pinned on the hour, at the Season 16 Helltide reported in Kehjistan', () => {
     expect(base.pin.startMs % HOUR).toBe(0);
-    expect(expansion.pin.startMs % HOUR).toBe(0);
+    expect(base.pin.startMs).toBe(REPORTED);
+    expect(cycleAt(base, REPORTED, HOUR)).toBe('kehjistan');
   });
 
-  it('visit every base-game region once per cycle, never the same twice in a row', () => {
+  it('visits every base-game region once per cycle, in the order the records fitted', () => {
     expect([...base.values].sort()).toEqual([...ORDER].sort());
+    const start = base.values.indexOf(ORDER[0]!);
+    expect(ORDER.map((_, i) => base.values[(start + i) % 5])).toEqual(ORDER);
   });
 
-  it('give the base region of hour h as ORDER[(h + 1) mod 5], the rule the records fit, for weeks ahead', () => {
-    for (let t = PIN; t < PIN + 30 * 24 * HOUR; t += HOUR) {
-      expect(cycleAt(base, t, HOUR)).toBe(ORDER[(t / HOUR + 1) % 5]);
+  it('gives the base region of each hour one step on along that order, for weeks ahead, never the same twice in a row', () => {
+    for (let t = REPORTED; t < REPORTED + 30 * 24 * HOUR; t += HOUR) {
+      expect(cycleAt(base, t, HOUR)).toBe(ORDER[(3 + (t - REPORTED) / HOUR) % 5]);
+      expect(cycleAt(base, t + HOUR, HOUR)).not.toBe(cycleAt(base, t, HOUR));
     }
   });
 
-  it('give an expansion Helltide in Skovos at UTC hours 0 mod 4 and Nahantu at 2 mod 4, none at odd hours', () => {
-    for (let t = PIN; t < PIN + 7 * 24 * HOUR; t += HOUR) {
-      expect(cycleAt(expansion, t, HOUR)).toBe(({ 0: 'skovos', 2: 'nahantu' } as Record<number, string>)[new Date(t).getUTCHours() % 4] ?? null);
-    }
-  });
-
-  it('give the Helltide of 2026-10-24 18:00 UTC as recorded: Hawezar and Nahantu', () => {
-    expect([cycleAt(base, PIN, HOUR), cycleAt(expansion, PIN, HOUR)]).toEqual(['hawezar', 'nahantu']);
+  it('has no cycle for the Nahantu or Skovos Helltide: no order for it is known', () => {
+    expect(HELLTIDE_CYCLES.expansion).toBeUndefined();
+    expect(ROTATIONS.helltide!.expansion).toBeUndefined();
   });
 });
 
-describe('the Helltide card and radar from the cycles', () => {
+describe('the Helltide card and radar from the cycle', () => {
   const defs = eventDefinitions();
+  const helltide = defs.find((d) => d.kind === 'helltide')!;
   const segsOf = (k: EventKind) => defs.find((d) => d.kind === k)!.segments;
+  const trackSegs = (k: EventKind, t: TrackId) => defs.find((d) => d.kind === k)?.tracks?.find((x) => x.id === t)?.segments;
   let n = 0;
   const mark = (iso: string, region: string, rest: Partial<Observation> = {}): Observation =>
     ({ id: `hc${n++}`, event: 'helltide', at: iso, timing: 'during', region, recordedAt: iso, ...rest });
   const source = (list: Observation[], opts: { cycles?: boolean; segments?: (k: EventKind) => Segment[] } = {}) => new IntelligenceDetailsSource({
-    reasons: DETAIL_REASONS, sightings: () => list, segments: opts.segments ?? segsOf, registered: [], boundaries: [],
+    reasons: DETAIL_REASONS, sightings: () => list, segments: opts.segments ?? segsOf, trackSegments: trackSegs, registered: [], boundaries: [],
     regions: LOCATIONS.regions, arenas: LOCATIONS.worldBossArenas, bosses: bossNames(),
     ...(opts.cycles === false ? {} : { helltideCycles: HELLTIDE_CYCLES }),
   });
-  const occ = (iso: string) => ({ index: 0, startMs: at(iso), endMs: at(iso) + 55 * 60000 });
-  const NOW = at('2026-10-24T19:10:00Z');
+  const occ = (iso: string) => ({ index: 0, startMs: at(iso), endMs: at(iso) + HOUR });
+  const NOW = at('2026-12-02T19:10:00Z');
 
-  it('predicts the region of the Helltide in progress, labeled predicted', () => {
-    expect(source([]).details('helltide', occ('2026-10-24T19:00:00Z'), NOW).location)
-      .toMatchObject({ known: true, value: 'Fractured Peaks', basis: 'predicted' });
-    expect(source([]).details('helltide', occ('2026-10-24T20:00:00Z'), NOW).location)
-      .toMatchObject({ value: 'Scosglen and Skovos', basis: 'predicted' });
+  it('predicts the base-game region of the Helltide in progress, labeled predicted', () => {
+    // 03:00 Kehjistan, so 19:00 (16 hours on) Hawezar, 20:00 Fractured Peaks.
+    expect(source([]).details('helltide', occ('2026-12-02T19:00:00Z'), NOW).location)
+      .toMatchObject({ known: true, value: 'Hawezar', basis: 'predicted' });
+    expect(source([]).trackDetails('helltide', 'base', occ('2026-12-02T20:00:00Z'), NOW).location)
+      .toMatchObject({ value: 'Fractured Peaks', basis: 'predicted' });
   });
 
-  it('lights both kinds on the radar, base-game and expansion', () => {
-    expect(source([]).radarPredictions('helltide', at('2026-10-24T20:00:00Z'), NOW)).toEqual([
-      { region: 'scosglen', confidence: 'inferred' }, { region: 'skovos', confidence: 'inferred' },
+  it('predicts no region for the Nahantu or Skovos row', () => {
+    expect(source([]).trackDetails('helltide', 'expansion', occ('2026-12-02T19:30:00Z'), NOW).location.known).toBe(false);
+    expect(source([]).predicted('helltide', at('2026-12-02T19:30:00Z'), NOW)).toEqual({});
+  });
+
+  it('lights the base-game region as Predicted, and Nahantu and Skovos as one of these', () => {
+    expect(source([]).radarPredictions('helltide', at('2026-12-02T19:00:00Z'), NOW, 'base')).toEqual([{ region: 'hawezar', confidence: 'inferred' }]);
+    expect(source([]).radarPredictions('helltide', at('2026-12-02T19:30:00Z'), NOW, 'expansion')).toEqual([
+      { region: 'nahantu', possible: true, confidence: 'confirmed' }, { region: 'skovos', possible: true, confidence: 'confirmed' },
     ]);
-    expect(source([]).radarPredictions('helltide', at('2026-10-24T19:00:00Z'), NOW)).toEqual([{ region: 'fractured_peaks', confidence: 'inferred' }]);
   });
 
-  it('shows what was seen for its kind, and keeps the other kind predicted, each labeled', () => {
-    const d = source([mark('2026-10-24T20:05:00Z', 'hawezar')]).details('helltide', occ('2026-10-24T20:00:00Z'), NOW).location;
-    expect(d).toMatchObject({ known: true, value: 'Hawezar (seen); Skovos (predicted)' });
-    expect(d.known && d.basis).toBeFalsy();
-    const both = source([mark('2026-10-24T20:05:00Z', 'hawezar'), mark('2026-10-24T20:06:00Z', 'nahantu')]).details('helltide', occ('2026-10-24T20:00:00Z'), NOW).location;
-    expect(both).toMatchObject({ value: 'Hawezar and Nahantu', basis: 'seen' });
+  it('shows the base-game region seen in game instead of the prediction', () => {
+    const d = source([mark('2026-12-02T19:05:00Z', 'kehjistan')]).trackDetails('helltide', 'base', occ('2026-12-02T19:00:00Z'), NOW).location;
+    expect(d).toMatchObject({ known: true, value: 'Kehjistan', basis: 'seen' });
   });
 
   it('is not moved by a mark: the next hour stays on the cycle', () => {
-    const s = source([mark('2026-10-24T20:05:00Z', 'hawezar')]);
-    expect(s.predicted('helltide', at('2026-10-24T21:00:00Z'), NOW)).toEqual({ location: 'Dry Steppes' });
+    const s = source([mark('2026-12-02T19:05:00Z', 'kehjistan')]);
+    expect(s.predicted('helltide', at('2026-12-02T20:00:00Z'), NOW)).toEqual({ location: 'Fractured Peaks' });
   });
 
   it('keeps a report in the prediction\'s note, never as the region', () => {
-    const d = source([mark('2026-10-24T19:05:00Z', 'kehjistan', { provenance: 'reported' })]).details('helltide', occ('2026-10-24T19:00:00Z'), NOW).location;
-    expect(d).toMatchObject({ value: 'Fractured Peaks', basis: 'predicted' });
+    const d = source([mark('2026-12-02T19:05:00Z', 'kehjistan', { provenance: 'reported' })]).trackDetails('helltide', 'base', occ('2026-12-02T19:00:00Z'), NOW).location;
+    expect(d).toMatchObject({ value: 'Hawezar', basis: 'predicted' });
     expect(d.known && d.source).toMatch(/Reported to you, not checked in game: Kehjistan\.$/);
   });
 
-  it('predicts nothing under a new Helltide schedule until the data pins the cycles there', () => {
-    const old = segsOf('helltide')[0]!;
-    const split = at('2026-11-01T00:00:00Z');
-    const segments = (k: EventKind) => (k === 'helltide' ? [{ ...old, untilMs: split }, { ...old, fromMs: split }] : segsOf(k));
+  it('predicts nothing under a new Helltide schedule until the data pins the cycle there', () => {
+    const now = segsOf('helltide').find((s) => s.fromMs <= NOW && NOW < s.untilMs)!;
+    const split = at('2026-12-10T00:00:00Z');
+    const segments = (k: EventKind) => (k === 'helltide' ? [{ ...now, untilMs: split }, { ...now, fromMs: split }] : segsOf(k));
     const s = source([], { segments });
-    expect(s.predicted('helltide', at('2026-10-31T23:00:00Z'), NOW).location).toBeTruthy();
-    expect(s.predicted('helltide', at('2026-11-01T01:00:00Z'), NOW)).toEqual({});
+    expect(s.predicted('helltide', at('2026-12-09T23:00:00Z'), NOW).location).toBeTruthy();
+    expect(s.predicted('helltide', at('2026-12-10T01:00:00Z'), NOW)).toEqual({});
   });
 
-  it('predicts no region for a Season 16 Helltide: the pre-patch cycles stay with the old schedule', () => {
+  it('predicts no region before Season 16 or before its pin', () => {
     const s = source([]);
-    const s16 = at('2026-12-02T18:00:00Z');
-    const now = at('2026-12-02T18:10:00Z');
-    expect(s.predicted('helltide', s16, now)).toEqual({});
-    expect(s.radarPredictions('helltide', s16, now)).toEqual([]);
-    expect(s.details('helltide', { index: 0, startMs: s16, endMs: s16 + HOUR }, now).location.known).toBe(false);
-    // The last Helltide before the switch (17:00 UTC on launch day) began under the old schedule.
-    expect(s.predicted('helltide', at('2026-12-01T17:00:00Z'), now).location).toBeTruthy();
+    expect(s.predicted('helltide', at('2026-11-30T12:00:00Z'), NOW)).toEqual({});
+    expect(s.radarPredictions('helltide', at('2026-11-30T12:00:00Z'), NOW)).toEqual([]);
+    // From the pin on (a cycle predicts nothing before its pin).
+    expect(s.predicted('helltide', at('2026-12-02T02:00:00Z'), NOW)).toEqual({});
+    expect(s.predicted('helltide', at('2026-12-02T03:00:00Z'), NOW)).toEqual({ location: 'Kehjistan' });
+    expect(helltide.tracks?.map((t) => t.id)).toEqual(['base', 'expansion']);
   });
 
-  it('without the cycles, predicts no Helltide region', () => {
-    expect(source([], { cycles: false }).radarPredictions('helltide', at('2026-10-24T20:00:00Z'), NOW)).toEqual([]);
+  it('without the cycle, predicts no base-game region; Nahantu or Skovos stays one of the two', () => {
+    expect(source([], { cycles: false }).radarPredictions('helltide', at('2026-12-02T19:00:00Z'), NOW, 'base')).toEqual([]);
+    expect(source([], { cycles: false }).radarPredictions('helltide', at('2026-12-02T19:30:00Z'), NOW, 'expansion')).toHaveLength(2);
   });
 });

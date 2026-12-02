@@ -1,6 +1,17 @@
 // An iCalendar file (RFC 5545) of timed events, for a calendar app to import. Times are UTC; text
 // is escaped, and lines are folded at 75 octets with continuation lines starting with a space.
 
+import type { EventKind, TrackId } from './events';
+
+/**
+ * A calendar event's UID. A base-track UID is exactly what it was before tracks existed, so
+ * importing a new file updates the starts an older file added (the 55-minute Helltides included)
+ * instead of adding copies; another track's UID names the track.
+ */
+export function calendarUid(kind: EventKind, startMs: number, track?: TrackId): string {
+  return track && track !== 'base' ? `${kind}-${track}-${startMs}@d4-tracker` : `${kind}-${startMs}@d4-tracker`;
+}
+
 export interface CalendarEvent {
   /** Stable, so importing the same start again updates it instead of adding a copy. */
   uid: string;

@@ -1,8 +1,8 @@
 // The World Boss rotation that predictions come from: a repeating cycle of bosses and arena
 // regions, one step per spawn, pinned to a spawn whose place in the cycle is known.
 //
-// A pin is trusted for a limited time (holdMs): first-hand reports show the place in the cycle
-// shifting between weeks. The player's own in-game sightings re-pin it. A sighting the rotation
+// A pin of an order that drifts is trusted for a limited time (holdMs); an order that does not
+// drift has no hold (holdMs Infinity). The player's own in-game sightings re-pin it. A sighting the rotation
 // predicted moves the pin forward (so it is trusted for longer); one it did not moves the cycle to
 // the nearest place that fits what was seen. Everything here is a prediction, never a sighting.
 //

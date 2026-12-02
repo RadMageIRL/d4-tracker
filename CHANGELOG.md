@@ -1,5 +1,69 @@
 # Changelog
 
+## v0.8.0 (2026-12-02)
+
+Full support for Season 16 (Season of Tyrael's Gambit, patch 3.3.0): both Helltides timed at once,
+a redesigned Sanctuary Event Radar, and the World Boss and base-game Helltide predictions back.
+
+- **Two Helltides at once.** The Helltide card has a row for each: the base-game Helltide, on the
+  hour for the whole hour, and the Nahantu or Skovos Helltide, from :30 past each hour for the
+  whole hour. Each row has its own countdown, end time and progress bar, and neither ever shows a
+  gap or a "waiting" moment at its changeover. Compact view and the pop-out show both rows. Both
+  schedules are Confirmed by Blizzard's Season 16 announcement and the 3.3.0 patch notes, and I
+  checked both changeovers in game. The card is named "Helltide" again.
+- **Coming up** lists both Helltides' starts, each named ("Base-game Helltide begins", "Nahantu or
+  Skovos Helltide begins"), under All, the Helltide pick and your stars.
+- **Reminders and calendar per Helltide.** The Nahantu or Skovos Helltide has its own reminders in
+  Settings, off until you choose them. The Helltide reminders you already had stay with the
+  base-game Helltide and keep their old ids, so nothing new fires after the update and nothing
+  fires twice. Notifications name the Helltide. Add to calendar exports each Helltide with its
+  own entries; the base-game ones keep their old ids, so importing again updates the 55-minute
+  entries from older exports instead of adding copies. The two overlap by half an hour, by design.
+- **Tab title.** "Helltide" counts down to the next change of either Helltide; "Next event" counts
+  them too.
+- **Sanctuary Event Radar, redesigned.** A new original drawing of Sanctuary: one coastline, the
+  six mainland regions sharing their borders, Skovos as islands off Nahantu, light terrain
+  texture, and larger region names (bigger still on a phone). Above it, a status strip with a row
+  for each Helltide, the World Boss and the Legion: the countdown, the time, and where. On the map
+  a region is lit three ways: seen in game (solid), Predicted (dashed), or one of these (dotted,
+  for a set of regions with the member unknown, such as Nahantu or Skovos; the line names the
+  other region, so two outlines never read as two Helltides). Hover or keyboard focus shows a
+  region's events; click, tap, Enter or Space opens its panel (events, "Helltide is here" for its
+  own Helltide, its places, Helltide chest spots); Escape closes it. The key lists only what the
+  map shows, and an event's switch appears only when it can light something.
+- **World Boss boss predicted again.** The boss follows a fixed order on a clock of its own, every
+  6 hours 33 minutes 45 seconds, so most bosses come twice in a row and the order repeats every 15
+  spawns. It does not drift, so the prediction no longer runs out after 7 days. Labeled Predicted:
+  it fits 404 of 440 spawns a community tracker published and 13 of 17 first-hand player reports it
+  was not fitted to, and the card names its known misses. A boss you log as seen moves the order
+  to fit it. The arena is still left to the in-game map.
+- **Base-game Helltide region predicted again.** The five-region cycle from before Season 16,
+  pinned to a Season 16 Helltide a player reported from in game (Kehjistan, December 2, 03:00
+  UTC). Labeled Predicted; it rests on that one report, so it is the least certain prediction on
+  the page. The Nahantu or Skovos Helltide's region is not predicted (no order is known): the radar
+  and the strip show it as one of these. A region you mark still shows as seen until its own
+  Helltide ends.
+- **Legion on the map.** The radar shows the base-game Legion in each of its possible regions (one
+  of three, or one of two) and the expansion Legion at its predicted site, with their start
+  times. The Legion orders themselves are unchanged and still Predicted.
+- **Second World Boss.** On a double spawn the radar shows Nahantu or Skovos as one of these.
+- A region's panel says plainly that the region can host a Helltide, with no Confirmed or
+  Inferred label. The data keeps the sources: Blizzard names Nahantu and Skovos for the second
+  Helltide (not which of the two hosts it, or any order) and says "base game zones" for the other.
+- Sightings are matched to their own Helltide: a Nahantu or Skovos sighting is checked against the
+  :30 schedule, a base-game one against the hour. Helltide chest marks follow their region's
+  Helltide.
+- **Removed:** the radar's layer and confidence switches (their saved settings are ignored), the
+  empty per-region drawings and placing chest spots on them, the realm selector on the radar (the
+  sightings form keeps its realm), the phone summary list under the map (the strip replaces it),
+  the decorative route lines and the long introduction.
+- Coming up keeps long labels readable: the time wraps at its "·" instead of squeezing the label,
+  and on a phone it sits on its own line under the label. In compact view and the pop-out the two
+  Helltide countdowns line up.
+- Unchanged: the World Boss and Legion schedules and their Confirmed start times, the Legion site
+  groups and the expansion Legion order, stars, done marks, Latest news and the season panel.
+  Preferences and sightings saved by earlier versions load as they are.
+
 ## v0.7.9 (2026-12-02)
 
 An interim correction for Season 16 (Season of Tyrael's Gambit, patch 3.3.0), which began on

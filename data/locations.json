@@ -58,12 +58,20 @@
       "sources": ["blizzard-loh", "blizzard-loh-temis"]
     }
   ],
-  "helltideRegions": {
-    "regions": ["fractured_peaks", "scosglen", "dry_steppes", "hawezar", "kehjistan", "nahantu", "skovos"],
-    "confidence": "inferred",
-    "note": "Community guides (2026) list Helltide zones in all seven regions, and Blizzard's 3.3.0 PTR notes speak of Helltides in expansion zones. Blizzard has not published a per-region list.",
-    "sources": ["blizzard-3.3.0-ptr", "community-research"]
-  },
+  "helltideRegions": [
+    {
+      "regions": ["nahantu", "skovos"],
+      "confidence": "confirmed",
+      "note": "Blizzard names both: from Season 16 (patch 3.3.0) the second Helltide is always up in either Nahantu or Skovos. Which of the two hosts it at a given time is not stated, and is not confirmed by this.",
+      "sources": ["blizzard-s16-helltides", "blizzard-3.3.0-helltides"]
+    },
+    {
+      "regions": ["fractured_peaks", "scosglen", "dry_steppes", "hawezar", "kehjistan"],
+      "confidence": "inferred",
+      "note": "Blizzard puts the other Helltide in the \"base game zones\" (3.3.0 notes) or \"the original zones\" (Season 16 announcement) without naming regions. Community guides (2026) list Helltide zones in all five. Blizzard has not published a per-region list.",
+      "sources": ["blizzard-3.3.0-helltides", "community-research"]
+    }
+  ],
   "worldBossArenas": [
     { "region": "fractured_peaks", "name": "The Crucible", "confidence": "inferred", "sources": ["community-arenas"] },
     { "region": "scosglen", "name": "Caen Adar", "confidence": "inferred", "sources": ["community-arenas"] },
@@ -124,11 +132,17 @@
       "url": "https://news.blizzard.com/en-us/article/24267729/prepare-for-the-reckoning-lord-of-hatred-draws-near",
       "quote": "The capital city of Temis is designed as the ideal Endgame hub"
     },
-    "blizzard-3.3.0-ptr": {
+    "blizzard-s16-helltides": {
       "kind": "blizzard",
-      "title": "The 3.3.0 PTR: What You Need to Know (2026-10-22)",
-      "url": "https://news.blizzard.com/en-us/article/24302578/the-3-3-0-ptr-what-you-need-to-know",
-      "quote": "Helltides now start on the hour for base game zones and on the 30 minute mark in expansion zones"
+      "title": "Advance the War Against Death in Season of Tyrael's Gambit (2026-11-24)",
+      "url": "https://news.blizzard.com/en-us/article/24316979/advance-the-war-against-death-in-season-of-tyraels-gambit",
+      "quote": "Another will be up in either Nahantu or Skovos, offset by 30 minutes. This ensures there will always be a Helltide up in one of those two regions."
+    },
+    "blizzard-3.3.0-helltides": {
+      "kind": "blizzard",
+      "title": "Diablo IV patch 3.3.0 notes (2026-12-01)",
+      "url": "https://news.blizzard.com/en-us/article/24316980/diablo-iv-patch-notes",
+      "quote": "Helltides now start on the hour for base game zones and on the 30-minute mark in Nahantu/Skovos"
     },
     "blizzard-1.1.0a-mysteries": {
       "kind": "blizzard",

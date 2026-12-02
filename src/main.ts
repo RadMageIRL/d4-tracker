@@ -10,23 +10,26 @@ import {
 } from './data';
 import { chestSpots, chestState, type SharedSpot } from './engine/chests';
 import { detectResume, estimateClock, SAMPLE_GAP_MS, type ClockEstimate, type ClockSample } from './engine/clock';
-import { eventStatus, hasExtraSpawn, isInstant, type EventKind, type EventStatus } from './engine/events';
-import { calendarDate, clockTime, spanWords, zoneName } from './engine/format';
-import { icsCalendar, type CalendarEvent } from './engine/ics';
+import {
+  eventStatus, hasConcurrentTracks, hasExtraSpawn, isInstant, sightingSegments, trackName, trackSegmentsOf,
+  type EventDefinition, type EventKind, type EventStatus, type TrackId,
+} from './engine/events';
+import { calendarDate, clockTime, countdown, spanWords, zoneName } from './engine/format';
+import { calendarUid, icsCalendar, type CalendarEvent } from './engine/ics';
 import { isFresh, NEWS_PATH, NEWS_REFRESH_MS, NEWS_TIMEOUT_MS, parseNews, type NewsItem } from './engine/news';
 import { merge } from './engine/observations';
 import { radarLights, type RadarLight } from './engine/radar';
-import { activeOccurrence, lastStart, nextStart } from './engine/segments';
-import { dueReminders, type ReminderRule, type ScheduleMap } from './engine/reminders';
+import { activeOccurrence, lastStart, nextStart, segmentAt } from './engine/segments';
+import { dueReminders, type ReminderRule, type ScheduleMap, type TrackScheduleMap } from './engine/reminders';
 import { daysSince } from './engine/seasons';
 import { documentTitle } from './engine/title';
 import { anchorEvidence, anchorProgress } from './engine/verification';
 import { loadNews, saveNews } from './store/news';
 import { loadObservations, saveObservations } from './store/observations';
-import { DONE_KINDS, loadPrefs, PREFIX, savePrefs, type ComingUpChoice, type DoneKind, type Prefs } from './store/prefs';
+import { DONE_KINDS, loadPrefs, PREFIX, savePrefs, type ComingUpChoice, type DoneKind, type Prefs, type ReminderKey } from './store/prefs';
 import { EventCard, type OrderNote, type ViewContext } from './ui/cards';
 import { byId, h, setText } from './ui/dom';
-import { SanctuaryMap, type ChestView } from './ui/map';
+import { PULSE_BEFORE_MS, SanctuaryMap, type ChestView, type StripPart, type StripRow } from './ui/map';
 import { NewsBar, type NewsStatus } from './ui/news';
 import { showSystemNotification } from './ui/notify';
 import { SeasonPanel } from './ui/season';
@@ -43,6 +46,7 @@ const detailsSource = new IntelligenceDetailsSource({
   reasons: DETAIL_REASONS,
   sightings: () => everySighting(),
   segments: (kind) => segmentsOf(kind),
+  trackSegments: (kind, track) => scheduleSource.definitions(nowMs()).find((d) => d.kind === kind)?.tracks?.find((t) => t.id === track)?.segments,
   registered: REGISTERED_RULES,
   boundaries: resetBoundaries(),
   regions: LOCATIONS.regions,
@@ -54,7 +58,7 @@ const detailsSource = new IntelligenceDetailsSource({
   helltideCycles: HELLTIDE_CYCLES,
   ...(LEGION_GROUPS ? { legionGroups: LEGION_GROUPS } : {}),
   ...(LEGION_EXPANSION ? { legionExpansion: LEGION_EXPANSION } : {}),
-  ...(WORLD_BOSS?.extra ? { extra: { every: WORLD_BOSS.extra.every, has: (startMs: number) => hasExtraSpawn(WORLD_BOSS, startMs) } } : {}),
+  ...(WORLD_BOSS?.extra ? { extra: { every: WORLD_BOSS.extra.every, has: (startMs: number) => hasExtraSpawn(WORLD_BOSS, startMs), confidence: WORLD_BOSS.extra.claim.confidence === 'confirmed' ? 'confirmed' as const : 'inferred' as const } } : {}),
 });
 
 let prefs: Prefs = loadPrefs();
@@ -91,8 +95,23 @@ function ctx(): ViewContext {
   return { nowMs: nowMs(), timeZone: prefs.zone === 'utc' ? 'UTC' : localZone(), clock: prefs.clock };
 }
 
+function definitionOf(kind: EventKind): EventDefinition | undefined {
+  return scheduleSource.definitions(nowMs()).find((d) => d.kind === kind);
+}
+
 function segmentsOf(kind: EventKind) {
-  return scheduleSource.definitions(nowMs()).find((d) => d.kind === kind)?.segments ?? [];
+  return definitionOf(kind)?.segments ?? [];
+}
+
+/** Which kind of region it is: a base-game region, or an expansion one (Nahantu, Skovos). */
+function seriesOf(region: string): TrackId {
+  return LOCATIONS.regions.find((r) => r.id === region)?.release === 'base' ? 'base' : 'expansion';
+}
+
+/** The schedule each sighting of an event is checked against: its own Helltide track's, from Season 16. */
+function sightingSchedule(kind: EventKind) {
+  const def = definitionOf(kind);
+  return def ? sightingSegments(def, seriesOf) : [];
 }
 
 // Views
@@ -107,6 +126,7 @@ for (const def of scheduleSource.definitions(nowMs())) {
     onLog: () => sightingsPanel.openForm(def.kind, logPreset(def.kind)),
     ...(isDoneKind(def.kind) ? { onDone: (on: boolean) => markDone(def.kind as DoneKind, on) } : {}),
     onStar: (on) => change((p) => { p.starred[def.kind] = on; }),
+    ...(def.tracks ? { tracks: def.tracks.map((t) => ({ id: t.id, label: t.label })) } : {}),
   });
   cards.set(def.kind, card);
   cardsEl.append(card.el);
@@ -198,69 +218,145 @@ const chestTypeName = (id: string) => LOCATIONS.chestTypes.find((c) => c.id === 
 /** How long a spawn's marker stays after it starts, while the fight or event is under way. */
 const RADAR_GRACE_MS = { worldBoss: 10 * 60000, legion: 5 * 60000 };
 
-/** What the event radar lights now: the same sightings and trusted orders the cards use. */
-function radarNow(): RadarLight[] {
+/**
+ * What the event radar lights now: the same sightings and trusted orders the cards use. `leads`
+ * looks further ahead than the player's radar lead (the status strip names the next spawn always).
+ */
+function radarNow(leads?: { worldBoss: number; legion: number }): RadarLight[] {
   const now = nowMs();
+  // Season 16's two Helltides, each lit on its own until its own end.
+  const helltideTracks = definitionOf('helltide')?.tracks?.map((t) => ({ id: t.id, segments: t.segments }));
   return radarLights({
     nowMs: now,
     sightings: everySighting(),
     segments: { helltide: segmentsOf('helltide'), worldBoss: segmentsOf('worldBoss'), legion: segmentsOf('legion') },
-    leadMs: { worldBoss: prefs.radarLead.worldBoss * 60000, legion: prefs.radarLead.legion * 60000 },
+    ...(helltideTracks ? { helltideTracks } : {}),
+    leadMs: leads ?? { worldBoss: prefs.radarLead.worldBoss * 60000, legion: prefs.radarLead.legion * 60000 },
     graceMs: RADAR_GRACE_MS,
-    predict: (kind, startMs) => detailsSource.radarPredictions(kind, startMs, now),
+    predict: (kind, startMs, track) => detailsSource.radarPredictions(kind, startMs, now, track),
     placeRegion: (kind, place) => detailsSource.placeRegion(kind, place),
-    series: (region) => (LOCATIONS.regions.find((r) => r.id === region)?.release === 'base' ? 'base' : 'expansion'),
+    series: seriesOf,
     isExtraSpawn: (o) => !detailsSource.isMainSpawn(o),
     isShared: (o) => SHARED_IDS.has(o.id),
   });
 }
-const realmFilter = () => (prefs.realm === 'any' ? undefined : prefs.realm);
+/**
+ * The schedule of the Helltide a region belongs to: in Nahantu or Skovos, the one that turns over
+ * at :30 (Season 16); before that track began, the one schedule there was.
+ */
+function helltideSegmentsIn(region: string) {
+  const def = definitionOf('helltide');
+  if (!def) return [];
+  const own = def.tracks ? trackSegmentsOf(def, seriesOf(region)) : def.segments;
+  return segmentAt(own, nowMs()) ? own : def.segments;
+}
 
 function chestViews(regionId?: string): ChestView[] {
   const all = everySighting();
   const now = nowMs();
-  const helltide = segmentsOf('helltide');
   return chestSpots(SHARED_CHESTS, all)
     .filter((c) => !regionId || c.region === regionId)
-    .map((c) => ({ ...c, state: chestState(c, all, helltide, LOCATIONS.chestTypes, now, realmFilter()) }));
+    .map((c) => ({ ...c, state: chestState(c, all, helltideSegmentsIn(c.region), LOCATIONS.chestTypes, now) }));
 }
 
+/** A strip row's places, from the radar's lights for that occurrence: what was seen, else predicted, else the possible set. */
+function whereParts(lights: RadarLight[], none: string): StripPart[] {
+  const name = (id: string) => LOCATIONS.regions.find((r) => r.id === id)?.name ?? id;
+  const parts: StripPart[] = [];
+  for (const basis of ['seen', 'predicted', 'possible'] as const) {
+    const ls = lights.filter((l) => l.basis === basis);
+    if (!ls.length) continue;
+    if (basis === 'possible') {
+      const what = ls[0]!.kind === 'legion' ? 'base-game site in ' : ls[0]!.extra ? 'second boss in ' : '';
+      const names = ls.map((l) => name(l.region));
+      parts.push({ text: `${what}${names.length > 2 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names.join(' or ')}`, basis });
+    } else {
+      for (const l of ls) parts.push({ text: l.kind === 'helltide' || !l.label ? name(l.region) : `${l.label}, ${name(l.region)}`, basis });
+    }
+  }
+  return parts.length ? parts : [{ text: none, basis: 'unknown' }];
+}
+
+/**
+ * The radar's status strip: each Helltide (both in Season 16) with its time left and region, then
+ * the World Boss and Legion in progress or next, with what is known of who and where. The same
+ * lights as the drawing, looking as far ahead as the next spawn.
+ */
+function stripRows(statuses: EventStatus[], now: number): StripRow[] {
+  const c = ctx();
+  const at = (ms: number) => clockTime(ms, c.timeZone, c.clock);
+  const ahead = radarNow({ worldBoss: 4 * 3600000, legion: 30 * 60000 });
+  const rows: StripRow[] = [];
+  const st = (k: EventKind) => (prefs.radar[k] && prefs.cards[k] ? statuses.find((x) => x.kind === k) : undefined);
+  const ht = st('helltide');
+  if (ht) {
+    const tracks = ht.tracks && hasConcurrentTracks(ht) ? ht.tracks : [{ ...ht, id: undefined as TrackId | undefined }];
+    for (const t of tracks) {
+      if (t.phase === 'unknown' || !t.next) continue;
+      const occ = t.phase === 'active' ? t.active : null;
+      const lights = occ ? ahead.filter((l) => l.kind === 'helltide' && l.startMs === occ.startMs && (!t.id || l.track === t.id)) : [];
+      rows.push({
+        kind: 'helltide', ...(t.id ? { track: t.id } : {}), label: trackName(ht.definition, t.id, now),
+        count: occ ? `${countdown(occ.endMs - now)} left` : `in ${countdown(t.next.startMs - now)}`,
+        when: occ ? `ends ${at(occ.endMs)}` : `begins ${at(t.next.startMs)}`,
+        where: whereParts(lights, occ ? 'Region shown in game: mark it on the map' : 'Region not known yet'),
+        regions: lights.map((l) => l.region), hot: !!occ,
+      });
+    }
+  }
+  for (const kind of ['worldBoss', 'legion'] as const) {
+    const s = st(kind);
+    if (!s || s.phase === 'unknown' || !s.next) continue;
+    // The spawn under way (just started), or the next one.
+    const current = s.previous && now - s.previous.startMs < RADAR_GRACE_MS[kind] ? s.previous : s.next;
+    const lights = ahead.filter((l) => l.kind === kind && l.startMs === current.startMs);
+    const where = whereParts(lights, kind === 'worldBoss' ? 'Arena shown in game about an hour before' : 'Site marked in game shortly before');
+    if (kind === 'worldBoss') {
+      // Who: the boss seen or predicted for this spawn (the drawing places it only with a region).
+      const who = detailsSource.details('worldBoss', current, now).identity;
+      if (who?.known && !lights.some((l) => !l.extra && l.basis === 'seen' && l.label)) {
+        where.unshift({ text: who.value, basis: who.basis === 'seen' ? 'seen' : 'predicted' });
+      }
+    }
+    rows.push({
+      kind, label: kind === 'worldBoss' ? (hasExtraSpawn(s.definition, current.startMs) ? 'World Boss (two)' : 'World Boss') : 'Legion',
+      count: current.startMs <= now ? 'now' : `in ${countdown(current.startMs - now)}`,
+      when: at(current.startMs), where, regions: lights.map((l) => l.region),
+      hot: current.startMs - now <= PULSE_BEFORE_MS[kind],
+    });
+  }
+  return rows;
+}
+
+/** The event statuses of the render in progress, for the radar's strip. */
+let tickStatuses: EventStatus[] | null = null;
+
 const map = new SanctuaryMap(MAP_DATA, {
-  layers: () => prefs.layers,
-  setLayer: (id, on) => change((p) => { p.layers[id] = on; }),
-  confidences: () => prefs.confidences,
-  setConfidence: (id, on) => change((p) => { p.confidences[id] = on; }),
-  realm: () => prefs.realm,
-  setRealm: (r) => change((p) => { p.realm = r; }),
   chests: chestViews,
-  radar: radarNow,
+  radar: () => radarNow(),
+  // The statuses this tick's render already worked out (the map updates within it).
+  strip: () => stripRows(tickStatuses ?? statusesAt(nowMs()), nowMs()),
   radarOn: () => prefs.radar,
   setRadar: (id, on) => change((p) => { p.radar[id] = on; }),
-  leads: () => prefs.radarLead,
-  helltideActive: () => !!activeOccurrence(segmentsOf('helltide'), nowMs()),
+  helltideActiveIn: (regionId) => {
+    const segs = helltideSegmentsIn(regionId);
+    return !!activeOccurrence(segs, nowMs());
+  },
   markHelltide: (regionId) => {
-    sightingsPanel.quickSave({
-      event: 'helltide', at: new Date(nowMs()).toISOString(), timing: 'during', region: regionId,
-      ...(realmFilter() ? { realm: realmFilter() } : {}),
-    }, `Helltide marked in ${LOCATIONS.regions.find((r) => r.id === regionId)?.name ?? regionId} until it ends.`);
+    sightingsPanel.quickSave({ event: 'helltide', at: new Date(nowMs()).toISOString(), timing: 'during', region: regionId },
+      `Helltide marked in ${LOCATIONS.regions.find((r) => r.id === regionId)?.name ?? regionId} until it ends.`);
   },
   markActive: (c) => {
     sightingsPanel.quickSave({
       event: 'helltideChest', at: new Date(nowMs()).toISOString(), timing: 'during', region: c.region, place: c.name, chest: c.type,
-      ...(realmFilter() ? { realm: realmFilter() } : {}),
     }, `Marked active: ${c.name} (${chestTypeName(c.type)}).`);
   },
-  addSpot: (regionId, pos) => {
-    const active = !!activeOccurrence(segmentsOf('helltide'), nowMs());
+  addSpot: (regionId) => {
+    const active = !!activeOccurrence(helltideSegmentsIn(regionId), nowMs());
     sightingsPanel.openForm('helltideChest', {
-      region: regionId, timing: active ? 'during' : 'none', ...(pos ? { pos } : {}),
+      region: regionId, timing: active ? 'during' : 'none',
       intro: 'Name the spot by the Helltide zone and the nearest landmark the in-game map labels (for example "Sarkova Pass, by the cellar"), so you can find it again.',
     });
-  },
-  placeSpot: (c, pos) => {
-    sightingsPanel.quickSave({
-      event: 'helltideChest', at: new Date(nowMs()).toISOString(), timing: 'none', region: c.region, place: c.name, chest: c.type, pos,
-    }, `Placed ${c.name} on the map.`);
   },
   chestTypeName,
   ctx,
@@ -272,7 +368,7 @@ const sightingsPanel = new SightingsPanel({
   all: everySighting,
   setLocal: (list) => { sightings = list; return saveObservations(list); },
   shared: SHARED_SIGHTINGS,
-  segments: segmentsOf,
+  segments: sightingSchedule,
   regions: LOCATIONS.regions,
   bosses: bossNames(),
   places: knownPlaces,
@@ -298,13 +394,31 @@ function orderNotes(kind: EventKind, now: number, timeZone: string): OrderNote[]
     if (m.reported) parts.push(`${m.reported} secondhand report${m.reported === 1 ? '' : 's'} shown but not used.`);
     if (m.older) parts.push(`${m.older} sighting${m.older === 1 ? '' : 's'} from before the current season or schedule not used.`);
     return { label: spec.label, confidence: m.confidence, text: parts.join(' ') };
-  }).concat(kind === 'worldBoss' ? rotationNotes(now, timeZone) : kind === 'legion' ? expansionNotes(timeZone) : []);
+  }).concat(kind === 'worldBoss' ? rotationNotes(now, timeZone) : kind === 'legion' ? expansionNotes(timeZone) : helltideNotes(timeZone));
 }
 
-/** Coming up: a Legion start's predicted expansion region, compact ("also Skovos"); the card labels it Predicted. */
-function expansionTimelineNote(kind: EventKind, startMs: number): string | null {
-  const x = kind === 'legion' ? detailsSource.legionExpansionAt(startMs) : null;
-  return x ? `also ${x.region}` : null;
+/** Where the base-game Helltide's predicted region comes from, for the Helltide card's About section only. */
+function helltideNotes(timeZone: string): OrderNote[] {
+  const h = ROTATIONS.helltide;
+  const base = HELLTIDE_CYCLES.base;
+  if (!h || !base) return [];
+  return [{
+    label: 'Region', confidence: 'inferred', status: 'Predicted', aboutOnly: true,
+    text: `${h.basis} Pinned to the Helltide of ${calendarDate(base.pin.startMs, timeZone)}.`,
+  }];
+}
+
+/**
+ * Coming up with every event: a short note of what is predicted for a start, where it fits in a
+ * row: a Legion's expansion region ("also Skovos"), the base-game Helltide's region. The cards
+ * label these Predicted.
+ */
+function allTimelineNote(kind: EventKind, startMs: number, track?: TrackId): string | null {
+  if (kind === 'legion') {
+    const x = detailsSource.legionExpansionAt(startMs);
+    return x ? `also ${x.region}` : null;
+  }
+  return kind === 'helltide' && track !== 'expansion' ? pickedTimelineNote(kind, startMs, nowMs(), track) : null;
 }
 
 /**
@@ -316,15 +430,16 @@ function addToCalendar(items: TimelineItem[], pick: ComingUpChoice): void {
   if (!items.length) return;
   const now = nowMs();
   const events: CalendarEvent[] = items.map((i) => {
-    const predicted = pickedTimelineNote(i.kind, i.startMs, now);
-    const leads = prefs.reminders[i.kind];
+    const predicted = pickedTimelineNote(i.kind, i.startMs, now, i.track);
+    const leads = prefs.reminders[reminderKey(i.kind, i.track)];
     const description = [
       predicted ? `Predicted: ${predicted} (worked out from a repeating order, not confirmed; check the in-game map).` : '',
       i.extra ? 'A second World Boss spawns in an expansion region at the same time.' : '',
       'From Diablo IV Tracker: https://radmagelabs.com/d4/',
     ].filter(Boolean).join('\n');
     return {
-      uid: `${i.kind}-${i.startMs}@d4-tracker`,
+      // A base-game UID is what it was before Season 16, so importing again updates those starts.
+      uid: calendarUid(i.kind, i.startMs, i.track),
       startMs: i.startMs,
       // A spawn has no known length: a 15-minute block marks it on the calendar.
       endMs: i.endMs > i.startMs ? i.endMs : i.startMs + 15 * 60000,
@@ -342,9 +457,11 @@ function addToCalendar(items: TimelineItem[], pick: ComingUpChoice): void {
   toast(pick === 'all' || pick === 'starred' ? null : pick, 'Calendar file saved', `${name} has ${events.length} event${events.length === 1 ? '' : 's'}. Open it to add them to your calendar.`);
 }
 
-/** Coming up, one event picked: what is predicted for each start (the Helltide's regions, the World
- *  Boss's boss, the Legion's candidates as in Later predictions); the cards label these Predicted. */
-function pickedTimelineNote(kind: EventKind, startMs: number, now: number): string | null {
+/** Coming up, one event picked: what is predicted for each start (the base-game Helltide's region,
+ *  the World Boss's boss, the Legion's candidates as in Later predictions); the cards label these
+ *  Predicted. The Nahantu or Skovos Helltide's region is not predicted. */
+function pickedTimelineNote(kind: EventKind, startMs: number, now: number, track?: TrackId): string | null {
+  if (kind === 'helltide' && track === 'expansion') return null;
   const p = detailsSource.predicted(kind, startMs, now);
   return (kind === 'worldBoss' ? p.identity : p.location) ?? null;
 }
@@ -363,11 +480,13 @@ function expansionNotes(timeZone: string): OrderNote[] {
 function rotationNotes(now: number, timeZone: string): OrderNote[] {
   const r = detailsSource.rotationNote(now);
   if (!r) return [];
-  const until = calendarDate(r.untilMs, timeZone);
-  const pin = `Pinned to a spawn on ${calendarDate(r.pinMs, timeZone)}`;
+  // An order that does not drift is predicted with no end date; one that does, for a while after its pin.
+  const pin = `Counted from the spawn of ${calendarDate(r.pinMs, timeZone)}`;
+  const span = !Number.isFinite(r.untilMs) ? '' : r.predicting
+    ? `, predicted through ${calendarDate(r.untilMs, timeZone)}` : `, which ran out on ${calendarDate(r.untilMs, timeZone)}`;
   return [{
     label: 'Boss', confidence: r.predicting ? 'inferred' : 'unknown', status: r.predicting ? 'Predicted' : 'Not predicted',
-    text: `${ROTATIONS.worldBoss?.basis ?? ''} ${pin}, ${r.predicting ? `predicted through ${until}` : `which ran out on ${until}`}. A boss logged as seen re-pins it.`,
+    text: `${ROTATIONS.worldBoss?.basis ?? ''} ${pin}${span}. A boss you log as seen in game moves the order to fit it.`,
   }];
 }
 
@@ -461,10 +580,13 @@ window.addEventListener('storage', (e) => {
 // Settings
 
 function dataLines(): string[] {
-  const lines = scheduleSource.definitions(nowMs()).map((d) => {
-    const seg = d.segments[0];
-    return `${d.name}: interval ${seg?.interval.confidence ?? 'unknown'}, start time ${seg?.phase.confidence ?? 'unknown'}. Checked ${d.checkedOn}.`;
-  });
+  const now = nowMs();
+  const lines = scheduleSource.definitions(now).flatMap((d) => (d.tracks ?? [{ id: undefined, segments: d.segments }]).flatMap((t) => {
+    // The schedule in force now (each Helltide's, from Season 16); a track with none is left out.
+    const seg = segmentAt(t.segments, now) as (typeof t.segments)[number] | null;
+    if (!seg && t.id) return [];
+    return [`${trackName(d, t.id, now)}: interval ${seg?.interval.confidence ?? 'unknown'}, start time ${seg?.phase.confidence ?? 'unknown'}. Checked ${d.checkedOn}.`];
+  }));
   lines.push(`Location and boss details: ${detailsSource.label}.`);
   lines.push(clockLine());
   return lines;
@@ -516,11 +638,18 @@ let lastReminderCheck = nowMs();
 /** Reminder ids already fired, with their event start, so the list can be pruned. */
 const fired = new Map<string, number>();
 
+/** The saved reminder choices for an event's track: Season 16's second Helltide has its own. */
+function reminderKey(kind: EventKind, track?: TrackId): ReminderKey {
+  return kind === 'helltide' && track === 'expansion' ? 'helltideExpansion' : kind;
+}
+
 function reminderRules(): ReminderRule[] {
   const out: ReminderRule[] = [];
   for (const kind of ['worldBoss', 'legion', 'helltide'] as const) {
     for (const leadMinutes of prefs.reminders[kind]) out.push({ kind, leadMinutes });
   }
+  // The Nahantu or Skovos Helltide: only the leads chosen for it (none until the player picks one).
+  for (const leadMinutes of prefs.reminders.helltideExpansion) out.push({ kind: 'helltide', track: 'expansion', leadMinutes });
   return out;
 }
 
@@ -534,11 +663,17 @@ function toast(kind: EventKind | null, title: string, body: string): void {
 
 function checkReminders(now: number, statuses: EventStatus[]): void {
   const schedules: ScheduleMap = {};
-  for (const st of statuses) schedules[st.kind] = st.definition.segments;
-  for (const r of dueReminders(schedules, reminderRules(), lastReminderCheck, now)) {
+  const tracks: TrackScheduleMap = {};
+  for (const st of statuses) {
+    schedules[st.kind] = st.definition.segments;
+    for (const t of st.definition.tracks ?? []) if (t.id !== 'base') (tracks[st.kind] ??= {})[t.id] = t.segments;
+  }
+  for (const r of dueReminders(schedules, reminderRules(), lastReminderCheck, now, tracks)) {
     if (fired.has(r.id)) continue;
     fired.set(r.id, r.eventStartMs);
-    const name = statuses.find((s) => s.kind === r.kind)?.name ?? r.kind;
+    // Where two Helltides run at once, the reminder names which: "Nahantu or Skovos Helltide begins in 5 min".
+    const def = statuses.find((s) => s.kind === r.kind)?.definition;
+    const name = def ? trackName(def, def.tracks ? r.track ?? 'base' : undefined, r.eventStartMs) : r.kind;
     const left = r.eventStartMs - now;
     const verb = r.kind === 'worldBoss' ? 'spawns' : r.kind === 'helltide' ? 'begins' : 'starts';
     const title = left > 0 ? `${name} ${verb} in ${spanWords(left)}` : `${name} ${r.kind === 'helltide' ? 'has begun' : 'is starting'}`;
@@ -558,13 +693,16 @@ function checkReminders(now: number, statuses: EventStatus[]): void {
 function statusesAt(now: number): EventStatus[] {
   return scheduleSource.definitions(now).map((def) => {
     const st = eventStatus(def, detailsSource.details(def.kind, null, now), now);
-    return { ...st, details: detailsSource.details(def.kind, st.active ?? st.next, now) };
+    // Each track (the Helltide's two, from Season 16) gets the details of its own occurrence.
+    const tracks = st.tracks?.map((t) => ({ ...t, details: detailsSource.trackDetails(def.kind, t.id, t.active ?? t.next, now) }));
+    return { ...st, details: detailsSource.details(def.kind, st.active ?? st.next, now), ...(tracks ? { tracks } : {}) };
   });
 }
 
 function render(): void {
   const c = ctx();
   const statuses = statusesAt(c.nowMs);
+  tickStatuses = statuses;
   const shown = statuses.filter((s) => prefs.cards[s.kind]);
   const soonest = shown.filter((s) => s.phase !== 'unknown' && s.msToNext !== null)
     .reduce<EventStatus | null>((b, s) => (!b || s.msToNext! < b.msToNext! ? s : b), null);
@@ -574,8 +712,8 @@ function render(): void {
     cards.get(st.kind)?.update(st, c, {
       isNext: soonest?.kind === st.kind,
       checkedDaysAgo: daysSince(st.definition.checkedOn, c.nowMs, c.timeZone),
-      sightings: timingSummary(allSightings, st.definition.segments, st.kind),
-      anchorProgress: anchorProgress(anchorEvidence(allSightings, st.definition.segments, st.kind)),
+      sightings: timingSummary(allSightings, sightingSegments(st.definition, seriesOf), st.kind),
+      anchorProgress: anchorProgress(anchorEvidence(allSightings, sightingSegments(st.definition, seriesOf), st.kind)),
       orders: orderNotes(st.kind, c.nowMs, c.timeZone),
       laterNotes: laterNotes(st),
       laterPredictions: laterPredictions(st, c.nowMs),
@@ -589,7 +727,7 @@ function render(): void {
   timeline.update(shown, c, {
     choice: prefs.comingUp,
     hours: prefs.comingUpHours,
-    notes: { all: expansionTimelineNote, one: (kind, startMs) => pickedTimelineNote(kind, startMs, c.nowMs) },
+    notes: { all: allTimelineNote, one: (kind, startMs, track) => pickedTimelineNote(kind, startMs, c.nowMs, track) },
     done,
     starred: new Set(shown.map((s) => s.kind).filter((k) => prefs.starred[k])),
   });

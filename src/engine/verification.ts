@@ -8,8 +8,7 @@
 // recurring rotation (which place comes next) is never Confirmed from sightings at all: the best
 // they can give is "inferred, consistent so far", and only with the evidence rotationCheck asks for.
 
-import { isSeen, TIMING_TOLERANCE_MS, offsetFromSchedule, type Observation, type ObservedEvent } from './observations';
-import type { Segment } from './segments';
+import { isSeen, TIMING_TOLERANCE_MS, offsetFromSchedule, segmentsFor, type Observation, type ObservedEvent, type SegmentsFor } from './observations';
 
 export const MIN_MATCHING = 3;
 export const MIN_DAYS = 2;
@@ -29,14 +28,14 @@ export interface AnchorEvidence {
   qualifies: boolean;
 }
 
-export function anchorEvidence(observations: Observation[], segs: Segment[], event: ObservedEvent): AnchorEvidence {
+export function anchorEvidence(observations: Observation[], schedule: SegmentsFor, event: ObservedEvent): AnchorEvidence {
   const starts = new Set<number>();
   let disagreeing = 0;
   const days = new Set<string>();
   for (const o of observations) {
     if (o.event !== event || o.timing !== 'start' || !isSeen(o)) continue;
     const t = Date.parse(o.at);
-    const off = offsetFromSchedule(segs, t);
+    const off = offsetFromSchedule(segmentsFor(schedule, o), t);
     if (off === null) continue;
     if (Math.abs(off) <= TIMING_TOLERANCE_MS) {
       const start = t - off;

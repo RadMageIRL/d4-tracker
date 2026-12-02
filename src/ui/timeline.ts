@@ -2,7 +2,7 @@
 // with what is predicted for each.
 
 import { clockTime, dayLabel, spanWords } from '../engine/format';
-import { hasExtraSpawn, type EventKind, type EventStatus } from '../engine/events';
+import { hasExtraSpawn, trackName, type EventKind, type EventStatus, type TrackId } from '../engine/events';
 import { startsInRange } from '../engine/segments';
 import { COMING_UP_CHOICES, COMING_UP_HOURS, type ComingUpChoice } from '../store/prefs';
 import { h, s, setText } from './dom';
@@ -17,6 +17,9 @@ const NONE_STARRED = 'Nothing starred yet. Star an event with ☆ beside its nam
 
 export interface TimelineItem {
   kind: EventKind;
+  /** Which of the event's tracks (Season 16's two Helltides); absent for an event with one. */
+  track?: TrackId;
+  /** The event's name, or its track's where two run at once ("Nahantu or Skovos Helltide"). */
   name: string;
   startMs: number;
   /** The end of its window (a Helltide's); the start itself for a spawn. */
@@ -29,18 +32,28 @@ export interface TimelineItem {
 }
 
 /** A start's note, or null for none. */
-export type TimelineNote = (kind: EventKind, startMs: number) => string | null;
+export type TimelineNote = (kind: EventKind, startMs: number, track?: TrackId) => string | null;
 
-/** Starts of every status in (nowMs, nowMs + spanMs], soonest first, at most `limit`. */
+/**
+ * Starts of every status in (nowMs, nowMs + spanMs], soonest first, at most `limit`. An event with
+ * tracks (the Helltide from Season 16) lists every track's starts, each named by its track.
+ */
 export function timelineItems(statuses: EventStatus[], nowMs: number, spanMs: number, limit: number, noteOf?: TimelineNote): TimelineItem[] {
   const out: TimelineItem[] = [];
   for (const st of statuses) {
-    for (const o of startsInRange(st.definition.segments, nowMs + 1, nowMs + spanMs + 1)) {
-      const note = noteOf?.(st.kind, o.startMs);
-      out.push({ kind: st.kind, name: st.name, startMs: o.startMs, endMs: o.endMs, extra: hasExtraSpawn(st.definition, o.startMs), ...(note ? { note } : {}) });
+    const def = st.definition;
+    const tracks: { id?: TrackId; segments: typeof def.segments }[] = def.tracks ?? [{ segments: def.segments }];
+    for (const tr of tracks) {
+      for (const o of startsInRange(tr.segments, nowMs + 1, nowMs + spanMs + 1)) {
+        const note = noteOf?.(st.kind, o.startMs, tr.id);
+        out.push({
+          kind: st.kind, ...(tr.id ? { track: tr.id } : {}), name: trackName(def, tr.id, o.startMs),
+          startMs: o.startMs, endMs: o.endMs, extra: hasExtraSpawn(def, o.startMs), ...(note ? { note } : {}),
+        });
+      }
     }
   }
-  out.sort((a, b) => a.startMs - b.startMs || a.kind.localeCompare(b.kind));
+  out.sort((a, b) => a.startMs - b.startMs || a.kind.localeCompare(b.kind) || (a.track ?? '').localeCompare(b.track ?? ''));
   return out.slice(0, limit);
 }
 
@@ -116,7 +129,7 @@ export class Timeline {
     this.calendar.hidden = !items.length;
     this.calendar.title = `Download the ${items.length} start${items.length === 1 ? '' : 's'} listed here as a calendar file (.ics) `
       + 'for Google Calendar, Outlook or Apple Calendar, each with a reminder';
-    const key = pick + [...done].join() + items.map((i) => `${i.kind}${i.startMs}${i.note ?? ''}`).join(',') + ctx.timeZone + ctx.clock;
+    const key = pick + [...done].join() + items.map((i) => `${i.kind}${i.track ?? ''}${i.startMs}${i.name}${i.note ?? ''}`).join(',') + ctx.timeZone + ctx.clock;
     if (key !== this.key) {
       this.key = key;
       this.list.replaceChildren(...items.map((i) => {
@@ -124,14 +137,14 @@ export class Timeline {
         const t = clockTime(i.startMs, ctx.timeZone, ctx.clock);
         const label = `${i.name} ${VERB[i.kind]}${i.extra ? ' (two)' : ''}`;
         const isDone = done.has(i.kind);
-        return h('li', { 'data-kind': i.kind, 'data-start': i.startMs, class: isDone ? 'done' : null,
+        return h('li', { 'data-kind': i.kind, 'data-track': i.track ?? null, 'data-start': i.startMs, class: isDone ? 'done' : null,
           title: isDone ? 'Dimmed: you marked the last one done. This clears when the next one starts.' : null },
           h('span', { class: 'dot', 'aria-hidden': 'true' }),
           // One event picked: the prediction on its own line under the start. All events: a short
           // note, kept whole (on a narrow screen it moves to the next line, never splits).
           !i.note ? h('span', {}, label)
             : pick !== 'all' ? h('span', {}, label, h('span', { class: 'tl-detail' }, i.note))
-            : h('span', {}, `${label} `, h('span', { class: 'tl-note' }, `(${i.note})`)),
+            : h('span', {}, `${label} `, h('span', { class: 'tl-note', title: 'Predicted' }, `(${i.note})`)),
           h('span', { class: 'when' }, h('span', { class: 'at' }, day === 'Today' ? t : `${t} ${day}`), ' · ', h('span', { class: 'in' })));
       }));
     }
