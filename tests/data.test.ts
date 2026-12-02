@@ -92,6 +92,7 @@ describe('the checks catch bad edits', () => {
 
   it('accepts a dated switch from one schedule to the next', () => {
     const ok: EventsFile = clone(EVENTS);
+    ok.events[0]!.schedules = [ok.events[0]!.schedules[0]!];
     const s = ok.events[0]!.schedules[0]!;
     s.until = '2026-12-01T17:00:00Z';
     ok.events[0]!.schedules.push({ ...clone(s), from: '2026-12-01T17:00:00Z', until: null, anchor: '2026-12-01T17:30:00Z' });

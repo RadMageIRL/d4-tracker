@@ -23,8 +23,8 @@ describe('tab title', () => {
   });
 
   it('counts a running Helltide down to its end when Helltide is chosen', () => {
-    expect(tabTitle(at(now), 'helltide', true)).toBe(`Helltide 40:30 left - ${APP_TITLE}`);
-    expect(tabTitle(at(now), 'helltide', false)).toBe(`Helltide 41 min left - ${APP_TITLE}`);
+    expect(tabTitle(at(now), 'helltide', true)).toBe(`Base-game Helltide 40:30 left - ${APP_TITLE}`);
+    expect(tabTitle(at(now), 'helltide', false)).toBe(`Base-game Helltide 41 min left - ${APP_TITLE}`);
   });
 
   it('is just the app name when turned off or when nothing is shown', () => {
@@ -34,7 +34,7 @@ describe('tab title', () => {
 
   it('picks the next event among those passed in (hidden cards are left out by the caller)', () => {
     const noLegion = at(now).filter((s) => s.kind !== 'legion');
-    expect(tabTitle(noLegion, 'next', true)).toBe(`Helltide 45:30 - ${APP_TITLE}`);
+    expect(tabTitle(noLegion, 'next', true)).toBe(`Base-game Helltide 45:30 - ${APP_TITLE}`);
   });
 });
 
@@ -49,7 +49,7 @@ describe('document title', () => {
 
   it('counts down in whole minutes when the main window\'s tab is in the background', () => {
     expect(documentTitle(at(now), 'next', false, false, PAGE)).toBe(`Legion in 6 min - ${APP_TITLE}`);
-    expect(documentTitle(at(now), 'helltide', false, false, PAGE)).toBe(`Helltide 41 min left - ${APP_TITLE}`);
+    expect(documentTitle(at(now), 'helltide', false, false, PAGE)).toBe(`Base-game Helltide 41 min left - ${APP_TITLE}`);
   });
 
   it('counts down in the pop-out, with seconds while it is in view', () => {

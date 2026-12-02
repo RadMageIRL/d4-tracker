@@ -8,13 +8,15 @@ browser from rules kept in this repository; it does not depend on any other trac
 
 Live at https://radmagelabs.com/d4/
 
-![Diablo IV Tracker v0.7.8 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; an active Helltide with 33:47 left, predicted in Hawezar and Skovos, which the Sanctuary Event Radar outlines in red; the World Boss in 38:47 with a second World Boss in an expansion region, a Mark done link on the last spawn and a prompt to check the in-game map for boss and location; the next Legion in 18:47 with its six candidate sites folded; each card marked Start time: Confirmed and Checked today; six hours of coming-up starts with a how-far-ahead dropdown, Add to calendar, and All, starred, Helltide, World Boss and Legion picks, each Legion with its predicted expansion region; the sightings log with the shared start-time checks, 3 of 3 agreeing with the schedule for the World Boss and for the Legion; the Season 15 panel with dates checked 2026-11-20 and Past seasons folded; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
+![Diablo IV Tracker v0.7.9 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; the Base-game Helltide active with 38:47 left, ending at 9:00 PM, with a note that Season 16 has two Helltides at once and that the second, in Nahantu or Skovos, starts at :30 past each hour and gets its timer in v0.8.0; the World Boss in 3:08:47, the last spawn 21 minutes ago with a Mark done link; the next Legion in 13:47 with its six candidate sites folded; each card marked Start time: Confirmed and Checked today; the Sanctuary Event Radar with no region lit; six hours of coming-up starts with a how-far-ahead dropdown, Add to calendar, and All, starred, Helltide, World Boss and Legion picks, each Legion with its predicted expansion region; the sightings log with the shared start-time checks, 3 of 3 agreeing with the schedule for the World Boss and for the Legion; the Season 16 panel, Season of Tyrael's Gambit, 1 day in, with dates checked 2026-12-02 and Past seasons folded; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
 
 ## What it shows
 
 - **Helltide.** Whether one is active (its card breathes while it is), the time left and when it
-  ends, the next start, and the three after that. Mark the region it is in (a base-game and an
-  expansion Helltide can run at once) and the card and the radar show it until that Helltide ends.
+  ends, the next start, and the three after that. Season 16 has two Helltides at once: the card
+  times the base-game one (on the hour, the whole hour) and says so; the one in Nahantu or Skovos,
+  from :30 past each hour, gets its own timer in v0.8.0. Mark the region a Helltide is in and the
+  card and the radar show it until that Helltide ends.
 - **World Boss.** A countdown to the next spawn, when the last one spawned, the next three, and
   the predicted boss. Every fourth spawn brings a second World Boss in an expansion region, and the
   card says so. From an hour before a spawn the card says to check the in-game map, which then shows
@@ -26,9 +28,10 @@ Live at https://radmagelabs.com/d4/
   "done, marked by you" (the tracker cannot see the game), Coming up dims that event, and the mark
   clears by itself when the next one starts.
 - **Coming up.** Every start in the next six hours in one list. Pick Helltide, World Boss or Legion
-  to list only that event's starts, each with what is predicted for it: the Helltide's regions, the
-  World Boss's boss, the Legion's candidates. The dropdown beside the heading sets how far ahead
-  each list looks, 6 to 24 hours (the World Boss starts at a day and goes up to 72 hours), and
+  to list only that event's starts, each with what is predicted for it: the World Boss's boss, the
+  Legion's candidates (Helltide regions are not predicted in Season 16). The dropdown beside the
+  heading sets how far ahead each list looks, 6 to 24 hours (the World Boss starts at a day and
+  goes up to 72 hours), and
   each list remembers its own. Star an event (☆ beside
   its name on its card) and the ★ pick lists just your starred events. **Add to calendar** saves
   what the list shows as a calendar file (.ics) for Google Calendar, Outlook or Apple Calendar: each
@@ -84,7 +87,7 @@ Every piece of data carries one of three labels, shown as badges on the page:
 
 | Event | Interval | Where the cycle starts |
 | --- | --- | --- |
-| Helltide | every hour, active 55 minutes (Confirmed, patch 1.3.0) | on the hour, UTC (Confirmed, same note) |
+| Helltide (base game) | every hour, active the whole hour from Season 16 (Confirmed, patch 3.3.0; 55 minutes before it, patch 1.3.0) | on the hour, UTC (Confirmed, same notes) |
 | World Boss | every 3.5 hours (Confirmed, patch 1.2.0) | Unix time mod 12600 = 10800, e.g. 04:00, 07:30, 11:00 UTC on 2026-10-24 (Confirmed, in-game checks) |
 | Legion | every 25 minutes (Confirmed, patch 1.2.0) | Unix time mod 1500 = 1200, e.g. 01:35, 02:00, 02:25 UTC (Confirmed, in-game checks) |
 
@@ -114,14 +117,14 @@ each pin is used for 7 days. A boss you log as seen re-pins it, in your browser.
 predicted: tracker records follow no arena order, and every boss turns up in every region. The game
 names both the boss and the arena on its map about an hour before the spawn.
 
-Helltide regions are Predicted too. The base-game Helltide moves one region along a fixed cycle
-every hour (Fractured Peaks, Scosglen, Dry Steppes, Kehjistan, Hawezar, then again), so it never
-stays in one region two hours running: community trackers' records of the current region fit this
-in every recorded hour since 2026-04-29 19:00 UTC, 2,083 hours across two season starts. The
-expansion Helltide follows an hourly pattern (Skovos, none, Nahantu, none) that has fewer checks
-behind it. A region you mark shows as seen for that Helltide only; it does not move the cycle. A
-new Helltide schedule (Season 16 moves expansion Helltides to the half hour) stops the predictions
-until the cycles are pinned again.
+Helltide regions are not predicted in Season 16. Before it, the base-game Helltide moved one region
+along a fixed cycle every hour (Fractured Peaks, Scosglen, Dry Steppes, Kehjistan, Hawezar, then
+again): community trackers' records of the current region fit this in every recorded hour from
+2026-04-29 19:00 UTC, 2,083 hours across two season starts, and the expansion Helltide followed an
+hourly pattern (Skovos, none, Nahantu, none). Season 16 brought a new Helltide schedule, and
+nothing shows those cycles carry over to it, so the predictions stop at the switch. They come back
+only if in-game checks under the new schedule bear a cycle out. A region you mark shows as seen for
+that Helltide only.
 
 Legion sites are predicted as a group. The base-game Legion comes from one of two groups of four
 sites (Kor Dragan, Carrowcrest Ruins, Dilapidated Aqueducts, Alcarnus; or Haunted Wreckage,
@@ -145,31 +148,33 @@ correct predictions, none wrong, on sightings it was not found in, with a lucky 
 (judged against a guesser who knows how often each value has turned up). A sighting that breaks it
 withdraws it, and learning starts again from there, with a stricter bar each time.
 
-Announced changes are part of the data. **Pending: the Season 16 Helltide change.** Blizzard's
-3.3.0 PTR notes say Helltides will start on the hour in base-game zones and on the half hour in
-expansion zones. Blizzard has not announced when Season 16 starts, so the tracker keeps the
-current schedule (every Helltide on the hour), the Helltide card says so, and no date is guessed.
-Once the date is announced, an update adds it: the current schedule ends then, the base-game
-Helltide keeps its times on the hour, and the expansion Helltide gets its own times on the half
-hour. The tracker counts one Helltide schedule at a time today, so that last part needs code as
-well as data. Helltide region predictions stop at the switch until the new cycles are checked in
-game.
+Announced changes are part of the data. **Season 16's Helltides.** From the Season 16 launch
+(December 1, 2026, 17:30 UTC), Blizzard's announcement and the 3.3.0 patch notes give two Helltides
+at once: "One Helltide will always be up in the original zones for one hour. Another will be up in
+either Nahantu or Skovos, offset by 30 minutes." The base-game Helltide starts on the hour, the
+other on the half hour, and I checked both changeovers in game after the launch. The tracker's
+schedules switch at the launch: the base-game Helltide is now active the whole hour, with no gap.
+The tracker counts one Helltide schedule at a time today, so the Nahantu or Skovos Helltide has no
+timer yet; the card says so, and v0.8.0 adds it.
 
 ## What it does not know
 
 - **Which site the Legion is at.** The card lists the four possible sites of the base-game
   Legion; the game marks the site shortly before it starts: log it and the card shows it.
 - **Which arena the World Boss uses.** The in-game map shows it about an hour before the spawn.
-- **Which World Boss, and which Helltide regions, for certain.** They are predicted, not known: the
-  World Boss order has shifted between weeks before, and the Helltide cycle could change with a
-  patch.
+- **Which World Boss, for certain.** It is predicted, not known: the World Boss order has shifted
+  between weeks before.
+- **Which regions the Helltides are in.** Not predicted in Season 16 (see above); the in-game map
+  shows them.
+- **When the Nahantu or Skovos Helltide turns over.** It starts at :30 past each hour; the tracker
+  does not time it until v0.8.0.
 - **Which chests are active right now.** Chest spots are a fixed set in each Helltide zone and the
   active ones move during a Helltide, by players' reports. Only someone in that Helltide can say
   which are active; a region's details keep the spots you log and let you mark the active ones.
 - **Realmwalkers.** Not tracked: they were seasonal. In Season 6 one spawned every 15 minutes in a
-  rotating region; in Season 14 they came out of Pandemonium Ruptures. Neither runs in Season 15,
-  and nothing in the game schedules them now, so there is no time to count down to. They will be
-  looked at again when Season 16's mechanics are announced.
+  rotating region; in Season 14 they came out of Pandemonium Ruptures. Neither ran in Season 15,
+  and Blizzard's Season 16 announcement and 3.3.0 patch notes do not mention them, so there is no
+  time to count down to.
 
 ## Time and clocks
 

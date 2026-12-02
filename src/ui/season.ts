@@ -44,8 +44,13 @@ export class SeasonPanel {
     for (const s of [...feed.seasons.flatMap((x) => x.sources), ...feed.windows.flatMap((w) => w.sources)]) {
       if (s.kind === 'blizzard' && s.url) official.set(s.url, s.title);
     }
+    // Every season whose record is confirmed, by number ("Seasons 15 and 16").
+    const confirmed = feed.seasons.filter((x) => x.confidence === 'confirmed').map((x) => x.number);
+    const named = confirmed.length > 1
+      ? `Seasons ${confirmed.slice(0, -1).join(', ')} and ${confirmed.at(-1)}`
+      : `Season ${confirmed[0] ?? feed.seasons.at(-1)?.number}`;
     const sources = h('p', { class: 'muted' },
-      `Dates checked ${feed.checkedOn}. Season ${feed.seasons.at(-1)?.number} and the PTR are confirmed by Blizzard; ` +
+      `Dates checked ${feed.checkedOn}. ${named} and the PTR are confirmed by Blizzard; ` +
       'earlier seasons are inferred from community season lists that agree with each other. Blizzard: ',
       ...[...official].flatMap(([url, title], i) => [i ? ', ' : '', h('a', { href: url, rel: 'noopener', target: '_blank' }, title)]));
     this.el = h('div', {},

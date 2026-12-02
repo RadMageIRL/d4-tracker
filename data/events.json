@@ -1,13 +1,13 @@
 {
-  "checkedOn": "2026-11-20",
+  "checkedOn": "2026-12-02",
   "events": [
     {
       "id": "helltide",
-      "name": "Helltide",
+      "name": "Base-game Helltide",
       "schedules": [
         {
           "from": null,
-          "until": null,
+          "until": "2026-12-01T17:30:00Z",
           "periodMinutes": 60,
           "durationMinutes": 55,
           "anchor": "2026-10-24T00:00:00Z",
@@ -34,19 +34,50 @@
               }
             ]
           }
+        },
+        {
+          "from": "2026-12-01T17:30:00Z",
+          "until": null,
+          "periodMinutes": 60,
+          "durationMinutes": 60,
+          "anchor": "2026-12-01T18:00:00Z",
+          "interval": {
+            "confidence": "confirmed",
+            "note": "Season 16 (patch 3.3.0): each base-game Helltide lasts the whole hour, with no gap before the next.",
+            "sources": [
+              {
+                "kind": "blizzard",
+                "title": "Advance the War Against Death in Season of Tyrael's Gambit (2026-11-24)",
+                "url": "https://news.blizzard.com/en-us/article/24316979/advance-the-war-against-death-in-season-of-tyraels-gambit",
+                "quote": "One Helltide will always be up in the original zones for one hour."
+              }
+            ]
+          },
+          "phase": {
+            "confidence": "confirmed",
+            "note": "On the hour, in UTC, for the base-game regions.",
+            "sources": [
+              {
+                "kind": "blizzard",
+                "title": "Diablo IV patch 3.3.0 notes (2026-12-01)",
+                "url": "https://news.blizzard.com/en-us/article/24316980/diablo-iv-patch-notes",
+                "quote": "Helltides now start on the hour for base game zones and on the 30-minute mark in Nahantu/Skovos"
+              }
+            ]
+          }
         }
       ],
       "details": {
         "location": {
           "confidence": "unknown",
-          "hint": "shown in game when it begins",
-          "reason": "Not predicted for this Helltide: the region cycle is pinned under the schedule in force, and a new schedule needs a new pin. The in-game map shows the region once it begins; a second Helltide can run in an expansion region at the same time. Select the region on the radar and mark it, and it shows until the Helltide ends."
+          "hint": "shown on the in-game map",
+          "reason": "Not predicted in Season 16: the region order fitted before it does not carry over to the new Helltide schedule, and no new order is established yet. The in-game map shows the region. Select the region on the radar and mark it, and it shows until this Helltide ends."
         }
       },
       "announcedChanges": [
         {
-          "summary": "Season 16: base-game zones start on the hour, expansion zones on the half hour. Live servers keep the hourly schedule until Season 16 starts (date not announced).",
-          "effective": null,
+          "summary": "Season 16: base-game zones start on the hour, expansion zones on the half hour.",
+          "effective": "2026-12-01T17:30:00Z",
           "sources": [
             {
               "kind": "blizzard",
@@ -55,13 +86,31 @@
               "quote": "Helltides now start on the hour for base game zones and on the 30 minute mark in expansion zones, so a Helltide is always at least active in non-expansion zones."
             }
           ]
+        },
+        {
+          "summary": "Season 16 has two Helltides at once. This timer is the base-game one (on the hour). The second, in Nahantu or Skovos, starts at :30 past each hour; its timer comes in v0.8.0.",
+          "effective": null,
+          "sources": [
+            {
+              "kind": "blizzard",
+              "title": "Advance the War Against Death in Season of Tyrael's Gambit (2026-11-24)",
+              "url": "https://news.blizzard.com/en-us/article/24316979/advance-the-war-against-death-in-season-of-tyraels-gambit",
+              "quote": "Another will be up in either Nahantu or Skovos, offset by 30 minutes."
+            },
+            {
+              "kind": "blizzard",
+              "title": "Diablo IV patch 3.3.0 notes (2026-12-01)",
+              "url": "https://news.blizzard.com/en-us/article/24316980/diablo-iv-patch-notes",
+              "quote": "on the 30-minute mark in Nahantu/Skovos"
+            }
+          ]
         }
       ],
       "rotations": [
         {
           "field": "region",
           "confidence": "unknown",
-          "note": "Blizzard documents no order for Helltide regions. Predicted from the Helltide region cycle."
+          "note": "Blizzard documents no order for Helltide regions. Not predicted in Season 16: the cycle fitted before it applies to the earlier schedule only."
         }
       ]
     },

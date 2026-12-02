@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.7.9 (2026-12-02)
+
+An interim correction for Season 16 (Season of Tyrael's Gambit, patch 3.3.0), which began on
+December 1, 2026 at 9:30 a.m. PT (17:30 UTC). Full support for both Season 16 Helltides comes in
+v0.8.0.
+
+- Season 16 has two Helltides at once: one in the base-game regions, starting on the hour and up
+  the whole hour, and one in Nahantu or Skovos, starting at :30 past each hour (Blizzard's Season 16
+  announcement and the 3.3.0 patch notes). From the launch, the Helltide card times the base-game
+  one: active all hour, ending on the hour, with no 5-minute gap. I checked the changeovers in game
+  after the launch. Helltides that began before the launch keep their old 55-minute window.
+- The card is named "Base-game Helltide" for now, and says that the Nahantu or Skovos Helltide at
+  :30 is not timed yet. Coming up, reminders, the tab title and calendar files follow the base-game
+  one, on the hour, as before.
+- Helltide regions are no longer predicted. The region cycles were fitted to Helltides before
+  Season 16, and nothing shows they carry over to the new schedule, so the card, Coming up and the
+  radar leave the region to the in-game map (or to your own "Helltide is here" mark).
+- The season panel shows Season 16 as live, with Season 15 under Past seasons, and names every
+  season Blizzard confirms. The PTR notice and the "Season 16 not announced" lines are gone.
+- Unchanged: the World Boss and Legion schedules and their Confirmed start times, the World Boss
+  boss order, the Legion site groups and the expansion Legion order (still Predicted), the radar's
+  World Boss and Legion markers, stars, done marks and the pop-out.
+
 ## v0.7.8 (2026-11-20)
 
 - The World Boss and Legion start times are Confirmed. Blizzard publishes the intervals but not

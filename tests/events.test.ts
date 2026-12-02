@@ -24,14 +24,14 @@ describe('the schedules follow the published cycle rules', () => {
     expect((sched('helltide').anchorMs / 1000) % 3600).toBe(0);
   });
 
-  it('uses Blizzard\'s cadences: 60/55 min Helltide, 210 min World Boss, 25 min Legion', () => {
+  it('uses Blizzard\'s cadences: 60/55 min Helltide until Season 16, 210 min World Boss, 25 min Legion', () => {
     expect(sched('helltide')).toMatchObject({ periodMs: 60 * MIN, durationMs: 55 * MIN });
     expect(sched('worldBoss')).toMatchObject({ periodMs: 210 * MIN, durationMs: 0 });
     expect(sched('legion')).toMatchObject({ periodMs: 25 * MIN, durationMs: 0 });
   });
 });
 
-describe('Helltide state at the boundaries', () => {
+describe('Helltide state at the boundaries before Season 16 (55 minutes, then a gap)', () => {
   const top = Date.UTC(2026, 9, 24, 15, 0);
   const at = (t: number) => eventStatus(def('helltide'), offline.details('helltide'), t);
 
@@ -60,6 +60,67 @@ describe('Helltide state at the boundaries', () => {
   it('lists the three starts after the next one', () => {
     const st = at(top + 10 * MIN);
     expect(st.later.map((o) => o.startMs)).toEqual([2, 3, 4].map((h) => top + h * 60 * MIN));
+  });
+});
+
+// Season 16 (patch 3.3.0, launched 2026-12-01 17:30 UTC): a base-game Helltide is up the whole hour,
+// starting on the hour. The second one, in Nahantu or Skovos from :30, is not timed until v0.8.0.
+describe('Season 16: the base-game Helltide lasts the whole hour', () => {
+  const launch = Date.UTC(2026, 11, 1, 17, 30);
+  const top = Date.UTC(2026, 11, 2, 18, 0);
+  const at = (t: number) => eventStatus(def('helltide'), offline.details('helltide'), t);
+
+  it('switches to a confirmed 60-minute Helltide on the hour at the Season 16 launch', () => {
+    const segs = def('helltide').segments;
+    expect(segs).toHaveLength(2);
+    expect(segs[0]!.untilMs).toBe(launch);
+    expect(segs[1]!.fromMs).toBe(launch);
+    expect(segs[1]!.untilMs).toBe(Infinity);
+    expect(segs[1]!.schedule).toMatchObject({ periodMs: 60 * MIN, durationMs: 60 * MIN });
+    expect((segs[1]!.schedule.anchorMs / 1000) % 3600).toBe(0);
+    expect([segs[1]!.interval.confidence, segs[1]!.phase.confidence]).toEqual(['confirmed', 'confirmed']);
+  });
+
+  it('is active at :55 with 5:00 left, ending on the hour', () => {
+    const st = at(top + 55 * MIN);
+    expect(st.phase).toBe('active');
+    expect(st.msLeft).toBe(5 * MIN);
+    expect(st.active?.endMs).toBe(top + 60 * MIN);
+    expect(st.next?.startMs).toBe(top + 60 * MIN);
+  });
+
+  it('turns over at the top of the hour with no waiting moment', () => {
+    const before = at(top + 60 * MIN - 1);
+    expect([before.phase, before.active?.startMs]).toEqual(['active', top]);
+    const after = at(top + 60 * MIN);
+    expect([after.phase, after.active?.startMs, after.msLeft, after.progress]).toEqual(['active', top + 60 * MIN, 60 * MIN, 0]);
+  });
+
+  it('is active in every minute of a day, and at every :59:59.999', () => {
+    const waiting: number[] = [];
+    for (let m = 0; m < 1440; m++) {
+      for (const t of [top + m * MIN, top + (m + 1) * MIN - 1]) if (at(t).phase !== 'active') waiting.push(t);
+    }
+    expect(waiting).toEqual([]);
+  });
+
+  it('keeps 55 minutes for the Helltide that began before the launch, then starts the hour at 18:00', () => {
+    // The 17:00 UTC Helltide on December 1 began under the old rule (a player reported it ending at :55).
+    const gap = at(Date.UTC(2026, 11, 1, 17, 55));
+    expect([gap.phase, gap.next?.startMs]).toEqual(['waiting', Date.UTC(2026, 11, 1, 18, 0)]);
+    expect(at(Date.UTC(2026, 11, 1, 18, 0)).msLeft).toBe(60 * MIN);
+  });
+
+  it('lists the next starts on the hour', () => {
+    expect(at(top + 10 * MIN).later.map((o) => o.startMs)).toEqual([2, 3, 4].map((h) => top + h * 60 * MIN));
+  });
+
+  it('says on the card that the Nahantu or Skovos Helltide at :30 is not timed yet', () => {
+    const notice = def('helltide').notice ?? '';
+    expect(notice).toMatch(/two Helltides/);
+    expect(notice).toMatch(/Nahantu or Skovos, starts at :30/);
+    expect(notice).toMatch(/v0\.8\.0/);
+    expect(notice).not.toMatch(/PTR|not announced/);
   });
 });
 

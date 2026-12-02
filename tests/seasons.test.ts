@@ -50,6 +50,15 @@ describe('which season is live', () => {
     expect(seasonView(SEASON_FEED, s15).current?.number).toBe(15);
   });
 
+  it('is Season 15 one ms before Season 16 launched (Dec 1, 2026, 9:30 a.m. PST), and Season 16 from then', () => {
+    const s16 = Date.parse('2026-12-01T17:30:00Z');
+    expect(seasonView(SEASON_FEED, s16 - 1).current?.number).toBe(15);
+    const v = seasonView(SEASON_FEED, s16);
+    expect([v.current?.number, v.current?.name, v.daysIn]).toEqual([16, "Season of Tyrael's Gambit", 0]);
+    const s15row = v.history.find((r) => r.season.number === 15)!;
+    expect([s15row.endMs, s15row.days]).toEqual([s16, 77]);
+  });
+
   it('counts whole days into the season', () => {
     expect(seasonView(SEASON_FEED, s15).daysIn).toBe(0);
     expect(seasonView(SEASON_FEED, s15 + 86400000 - 1).daysIn).toBe(0);

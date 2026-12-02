@@ -232,6 +232,49 @@ try {
     if (shots) await page.screenshot(join(shots, 'desktop.png'), true);
   }
 
+  // 1b. Season 16 (patch 3.3.0, from 2026-12-01 17:30 UTC): the base-game Helltide is up the whole
+  // hour and turns over on the hour with no waiting moment; the card names it the base-game one and
+  // says the Nahantu or Skovos one at :30 is not timed yet; no region is predicted; the season panel
+  // shows Season 16, with Season 15 confirmed under Past seasons.
+  {
+    const page = await open('2026-12-02T18:59:58Z', { timezone: 'UTC' });
+    const before = { name: await page.eval(card('helltide', 'h2')), pill: await page.eval(card('helltide', '.pill')),
+      big: await page.eval(card('helltide', '.big')), label: await page.eval(card('helltide', '.big-label')) };
+    check('Season 16: the base-game Helltide is active 2 s before the hour and ends on the hour',
+      before.pill === 'Active' && /^0:0[12]$/.test(before.big) && /7:00\s?PM/.test(before.label), JSON.stringify(before));
+    check('Season 16: the card names it the base-game Helltide', before.name === 'Base-game Helltide', before.name);
+    const turn = await page.eval(`new Promise((done) => {
+      const pills = new Set(); const t0 = Date.now();
+      const iv = setInterval(() => {
+        pills.add(document.querySelector('.event[data-kind="helltide"] .pill').textContent);
+        const big = document.querySelector('.event[data-kind="helltide"] .big').textContent;
+        if (big.startsWith('59:') || Date.now() - t0 > 5000) { clearInterval(iv); done({ pills: [...pills], big }); }
+      }, 50);
+    })`);
+    const afterLabel = await page.eval(card('helltide', '.big-label'));
+    check('Season 16: it turns over on the hour with no waiting moment, then runs to 8:00 PM',
+      JSON.stringify(turn.pills) === '["Active"]' && turn.big.startsWith('59:') && /8:00\s?PM/.test(afterLabel), JSON.stringify({ ...turn, afterLabel }));
+    const notice = await page.eval(`(() => { const n = document.querySelector('.event[data-kind="helltide"] .notice');
+      return { text: n.textContent, shown: n.checkVisibility() }; })()`);
+    check('Season 16: the card says the Nahantu or Skovos Helltide at :30 is not timed until v0.8.0',
+      notice.shown && notice.text.includes('Nahantu or Skovos, starts at :30') && notice.text.includes('v0.8.0') && !/PTR|not announced/.test(notice.text), JSON.stringify(notice));
+    const region = await page.eval(`(() => { const dt = [...document.querySelectorAll('.event[data-kind="helltide"] .facts dt')].find(d => d.textContent === 'Region');
+      return { row: !!dt && dt.checkVisibility(), predicted: document.querySelectorAll('.event[data-kind="helltide"] .basis-predicted').length,
+        lit: document.querySelectorAll('.atlas-region.radar-helltide').length }; })()`);
+    check('Season 16: no Helltide region is predicted on the card or lit on the radar', !region.row && region.predicted === 0 && region.lit === 0, JSON.stringify(region));
+    const season = await page.eval(`(() => { const p = document.getElementById('season-panel');
+      return { title: p.querySelector('p strong').textContent, all: p.textContent }; })()`);
+    check('Season 16: the season panel shows Season 16 live from Dec 1, 5:30 PM UTC, and Season 17 not announced',
+      season.title === "Season 16: Season of Tyrael's Gambit" && season.all.includes('Started Dec 1, 2026, 5:30 PM · 1 day in')
+      && season.all.includes('Season 17: start date not announced yet') && !season.all.includes('Season 16: start date'), season.all.slice(0, 400));
+    check('Season 16: the panel says Seasons 15 and 16 are confirmed by Blizzard', season.all.includes('Seasons 15 and 16 and the PTR are confirmed by Blizzard'), season.all.slice(-500));
+    await page.close();
+    const compact = await open('2026-12-02T18:30:00Z', { timezone: 'UTC', prefs: { compact: true } });
+    const compactName = await compact.eval(card('helltide', 'h2'));
+    check('Season 16: compact view (which hides the notice) still names it the base-game Helltide', compactName === 'Base-game Helltide', compactName);
+    await compact.close();
+  }
+
   // 2. Time zones: the same instant in Kolkata (UTC+5:30) and New York.
   {
     const page = await open('2026-10-24T14:10:00Z', { timezone: 'Asia/Kolkata' });
@@ -371,7 +414,7 @@ try {
     const pick = (p) => a.eval(`document.querySelector('.tl-picks [data-pick="${p}"]').click()`);
     const kinds = (page) => page.eval(`[...new Set([...document.querySelectorAll('#timeline-panel li')].map(li => li.dataset.kind))].join()`);
     check('each card has a star, off, labeled and not pressed', (await a.eval(`[...document.querySelectorAll('.star-btn')].map(b => b.textContent + b.getAttribute('aria-pressed') + b.getAttribute('aria-label')).join('|')`))
-      === '☆falseStar Helltide|☆falseStar World Boss|☆falseStar Legion');
+      === '☆falseStar Base-game Helltide|☆falseStar World Boss|☆falseStar Legion');
     check('the stars add no height to the cards\' heads', (await a.eval(`[...document.querySelectorAll('.event-head')].every(e => e.getBoundingClientRect().height <= e.querySelector('.pill').getBoundingClientRect().height + 1)`)));
     await pick('starred');
     check('Starred with nothing starred says how to star', (await a.eval(text('#timeline-panel .help'))).startsWith('Nothing starred yet.')

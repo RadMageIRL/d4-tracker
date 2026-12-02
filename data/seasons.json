@@ -1,5 +1,5 @@
 {
-  "checkedOn": "2026-11-20",
+  "checkedOn": "2026-12-02",
   "seasons": [
     {
       "number": 1,
@@ -198,11 +198,26 @@
         }
       ],
       "hourNote": "9:30 a.m. PDT, from press coverage of the announcement (the same instant in PT, UK and KST)."
+    },
+    {
+      "number": 16,
+      "name": "Season of Tyrael's Gambit",
+      "startDate": "2026-12-01",
+      "startUtc": "2026-12-01T17:30:00Z",
+      "confidence": "confirmed",
+      "sources": [
+        {
+          "kind": "blizzard",
+          "title": "Advance the War Against Death in Season of Tyrael's Gambit",
+          "url": "https://news.blizzard.com/en-us/article/24316979/advance-the-war-against-death-in-season-of-tyraels-gambit",
+          "quote": "starting December 1, 2026 at 9:30 a.m. PT"
+        }
+      ]
     }
   ],
   "currentEndUtc": null,
   "nextStartUtc": null,
-  "nextName": "Season 16",
+  "nextName": "Season 17",
   "windows": [
     {
       "label": "Season 16 PTR (3.3.0, PC only)",

@@ -160,8 +160,8 @@ function buildMap(): MapData {
     waypointSource: sourceText(r.sources),
     helltide: ht.regions.includes(r.id),
     helltideNote: `${CONFIDENCE_WORD[ht.confidence]}: can host a Helltide. ${r.release === 'base'
-      ? 'From Season 16 (3.3.0 PTR notes), base-game Helltides start on the hour.'
-      : 'Needs the expansion. From Season 16 (3.3.0 PTR notes), expansion-zone Helltides start at :30.'}`,
+      ? 'In Season 16 (patch 3.3.0), base-game Helltides start on the hour and last the whole hour.'
+      : 'Needs the expansion. In Season 16 (patch 3.3.0), its Helltides start at :30 past each hour; the Helltide card does not time them yet.'}`,
     terrain: ({ fractured_peaks: 'snowbound highlands', scosglen: 'rainy coast and forest', dry_steppes: 'wind-carved grassland', kehjistan: 'desert and salt coast', hawezar: 'wetlands and swamp', nahantu: 'dense jungle', skovos: 'rocky island' } as Record<string, string>)[r.id] ?? 'Sanctuary',
   }));
   const markers: MapMarker[] = [

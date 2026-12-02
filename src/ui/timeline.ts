@@ -19,7 +19,7 @@ export interface TimelineItem {
   kind: EventKind;
   name: string;
   startMs: number;
-  /** The end of its window (a Helltide's 55 minutes); the start itself for a spawn. */
+  /** The end of its window (a Helltide's); the start itself for a spawn. */
   endMs: number;
   /** This start brings a second one at the same time (every fourth World Boss). */
   extra: boolean;

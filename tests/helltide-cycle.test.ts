@@ -125,6 +125,17 @@ describe('the Helltide card and radar from the cycles', () => {
     expect(s.predicted('helltide', at('2026-11-01T01:00:00Z'), NOW)).toEqual({});
   });
 
+  it('predicts no region for a Season 16 Helltide: the pre-patch cycles stay with the old schedule', () => {
+    const s = source([]);
+    const s16 = at('2026-12-02T18:00:00Z');
+    const now = at('2026-12-02T18:10:00Z');
+    expect(s.predicted('helltide', s16, now)).toEqual({});
+    expect(s.radarPredictions('helltide', s16, now)).toEqual([]);
+    expect(s.details('helltide', { index: 0, startMs: s16, endMs: s16 + HOUR }, now).location.known).toBe(false);
+    // The last Helltide before the switch (17:00 UTC on launch day) began under the old schedule.
+    expect(s.predicted('helltide', at('2026-12-01T17:00:00Z'), now).location).toBeTruthy();
+  });
+
   it('without the cycles, predicts no Helltide region', () => {
     expect(source([], { cycles: false }).radarPredictions('helltide', at('2026-10-24T20:00:00Z'), NOW)).toEqual([]);
   });
