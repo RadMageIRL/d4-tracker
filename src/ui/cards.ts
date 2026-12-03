@@ -363,7 +363,8 @@ export class EventCard {
       const on = !!t && t.segment !== null && t.phase !== 'unknown' && !!t.next;
       row.el.hidden = !on;
       if (!t || !on) continue;
-      // A track with none running (the Nahantu or Skovos Helltide, every other hour) is dimmed.
+      // A track with none running (the Nahantu or Skovos Helltide, every other hour; the base-game
+      // one in its 5-minute gap) is dimmed.
       row.el.classList.toggle('waiting', !(t.phase === 'active' && t.active && t.msLeft !== null));
       if (t.phase === 'active' && t.active && t.msLeft !== null) {
         setText(row.big, countdown(t.msLeft));

@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.8.2 (2026-12-02)
+
+Both Season 16 Helltides run 55 minutes, not the whole hour.
+
+- The base-game Helltide runs 55 minutes again, from the hour, with a 5-minute gap before the next,
+  as before Season 16. v0.7.9 to v0.8.1 read Blizzard's Season 16 post ("One Helltide will always
+  be up in the original zones for one hour") as a Helltide lasting the whole hour, but the 3.3.0
+  patch notes change only when Helltides start, and in game I saw one end at :55 and the next begin
+  on the hour. Still Confirmed (Blizzard's 1.3.0 notes, "55 minutes of every hour", and my in-game
+  check).
+- The Nahantu or Skovos Helltide runs 55 minutes too, from :30 to :25, every other hour (17:30 to
+  18:25, 19:30 to 20:25 UTC and so on). In game its timer ended it at :25, and after :25 no Helltide
+  ran in Nahantu or Skovos. Still labeled Inferred, for its every-other-hour rhythm.
+- Each row ends at its :55 or :25 and then counts down to its next start, dimmed. For the minutes
+  when neither Helltide runs, the card reads Next. The radar outlines a Helltide's region only while
+  it runs; in the base-game gap the row names the next Helltide's predicted region. Calendar files
+  end each Helltide 55 minutes after it starts, and the tab title counts to the next start or end
+  of either.
+- Unchanged: the start times (:00 and :30), the every-other-hour Nahantu or Skovos rhythm, the
+  base-game region cycle, Nahantu and Skovos shown as one of these (no region predicted), the World
+  Boss and Legion, reminders (they fire before a start), and the dashboard and radar design.
+
 ## v0.8.1 (2026-12-02)
 
 - The base-game Helltide region is predicted in the place the cycle had before Season 16. v0.8.0

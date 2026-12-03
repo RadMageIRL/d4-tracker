@@ -8,13 +8,13 @@ browser from rules kept in this repository; it does not depend on any other trac
 
 Live at https://radmagelabs.com/d4/
 
-![Diablo IV Tracker v0.8.1 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; the Helltide card with a row for each Season 16 Helltide, the base-game one with 38:47 left, ending at 9:00 PM, its region Dry Steppes predicted, and the Nahantu or Skovos one with 8:47 left, ending at 8:30 PM; the World Boss in 3:08:47, Ashava predicted, the last spawn 21 minutes ago with a Mark done link; the next Legion in 13:47 with its six candidate sites folded; the World Boss and Legion cards marked Interval and Start time: Confirmed and the Helltide card Inferred (for its Nahantu or Skovos row), each Checked today; the Sanctuary Event Radar with its status strip for both Helltides, the World Boss and the Legion, Dry Steppes outlined as the predicted base-game Helltide and Nahantu and Skovos dotted as one of these for the other Helltide; six hours of Coming up with both Helltides named, the Nahantu or Skovos one every other hour; the sightings log with the shared start-time checks; the Season 16 panel, Season of Tyrael's Gambit, 1 day in; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
+![Diablo IV Tracker v0.8.2 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; the Helltide card with a row for each Season 16 Helltide, the base-game one with 33:46 left, ending at 8:55 PM, its region Dry Steppes predicted, and the Nahantu or Skovos one with 3:46 left, ending at 8:25 PM; the World Boss in 3:08:46, Ashava predicted, the last spawn 21 minutes ago with a Mark done link; the next Legion in 13:46 with its six candidate sites folded; the World Boss and Legion cards marked Interval and Start time: Confirmed and the Helltide card Inferred (for its Nahantu or Skovos row), each Checked today; the Sanctuary Event Radar with its status strip for both Helltides, the World Boss and the Legion, Dry Steppes outlined as the predicted base-game Helltide and Nahantu and Skovos dotted as one of these for the other Helltide; six hours of Coming up with both Helltides named, the Nahantu or Skovos one every other hour; the sightings log with the shared start-time checks; the Season 16 panel, Season of Tyrael's Gambit, 1 day in; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
 
 ## What it shows
 
 - **Helltide.** Season 16 has two Helltides, and the card has a row for each: the base-game
-  Helltide, on the hour for the whole hour, every hour, and the Nahantu or Skovos Helltide, from :30
-  for the whole hour, every other hour (17:30, 19:30, 21:30 UTC and so on). Each row has its own
+  Helltide, on the hour for 55 minutes, every hour, and the Nahantu or Skovos Helltide, from :30
+  for 55 minutes, every other hour (17:30, 19:30, 21:30 UTC and so on). Each row has its own
   countdown and progress bar, with the end time while it runs or the next start (dimmed) while it
   does not, and the base-game row shows its predicted region. The card breathes while a Helltide is
   on. Mark the region a Helltide is in and the card and the radar show it as seen until that
@@ -100,8 +100,8 @@ Every piece of data carries one of three labels, shown as badges on the page:
 
 | Event | Interval | Where the cycle starts |
 | --- | --- | --- |
-| Helltide (base game) | every hour, active the whole hour from Season 16 (Confirmed, patch 3.3.0; 55 minutes before it, patch 1.3.0) | on the hour, UTC (Confirmed, same notes) |
-| Helltide (Nahantu or Skovos) | every other hour, active the whole hour, from Season 16 (Inferred, see below) | at :30 past the hour, UTC (Confirmed, patch 3.3.0); which half hours (17:30, 19:30, ...) Inferred |
+| Helltide (base game) | every hour, active 55 minutes, then a 5-minute gap (Confirmed, patch 1.3.0; Season 16's 3.3.0 notes moved only the starts, and an in-game check agrees) | on the hour, UTC (Confirmed, patches 1.3.0 and 3.3.0) |
+| Helltide (Nahantu or Skovos) | every other hour, active 55 minutes, from Season 16 (Inferred, see below) | at :30 past the hour, UTC (Confirmed, patch 3.3.0); which half hours (17:30, 19:30, ...) Inferred |
 | World Boss | every 3.5 hours (Confirmed, patch 1.2.0) | Unix time mod 12600 = 10800, e.g. 04:00, 07:30, 11:00 UTC on 2026-10-24 (Confirmed, in-game checks) |
 | Legion | every 25 minutes (Confirmed, patch 1.2.0) | Unix time mod 1500 = 1200, e.g. 01:35, 02:00, 02:25 UTC (Confirmed, in-game checks) |
 
@@ -183,13 +183,18 @@ Announced changes are part of the data. **Season 16's Helltides.** From the Seas
 (December 1, 2026, 17:30 UTC), Blizzard's announcement and the 3.3.0 patch notes give two Helltides
 at once: "One Helltide will always be up in the original zones for one hour. Another will be up in
 either Nahantu or Skovos, offset by 30 minutes." The base-game Helltide starts on the hour, the
-other on the half hour, and I checked both changeovers in game after the launch. Blizzard promises
+other on the half hour, and I checked both changeovers in game after the launch. "For one hour" is
+not the length: the 3.3.0 notes change only when Helltides start, and in game a base-game Helltide
+still ends at :55, with the next on the hour, as Blizzard's 1.3.0 notes set it ("Helltide will be
+active 55 minutes of every hour"). The Nahantu or Skovos Helltide runs 55 minutes too: in game its
+timer ended it at :25, and none ran after it. Blizzard promises
 only the base-game one always ("a Helltide is always at least active in non-expansion zones", 3.3.0
 notes). The Nahantu or Skovos Helltide runs every other hour: before Season 16 it ran every other
 hour too, and in game I found one running from a :30 start and none in the hour after the next
-:30. So the tracker times it from 17:30, 19:30, 21:30 UTC and so on, labeled Inferred (v0.8.0
-timed it every hour). The tracker's schedules switch at the launch, as two schedules (tracks) of
-the one Helltide event. Helltides that began before the launch keep their old 55-minute window.
+:30. So the tracker times it from 17:30 to 18:25, 19:30 to 20:25 UTC and so on, labeled Inferred
+(v0.8.0 timed it every hour, v0.8.1 for the whole hour). The tracker's schedules switch at the
+launch, as two schedules (tracks) of the one Helltide event; the base-game one keeps its 55 minutes
+across the launch.
 
 ## What it does not know
 
@@ -201,10 +206,10 @@ the one Helltide event. Helltides that began before the launch keep their old 55
   the in-game map shows it.
 - **Whether the Nahantu or Skovos Helltide is in Nahantu or in Skovos.** Not predicted; the in-game
   map shows it.
-- **When the Nahantu or Skovos Helltide runs, for certain.** Every other hour from 17:30 UTC is
-  Inferred from Blizzard's 3.3.0 wording, the rhythm before Season 16 and my in-game checks;
-  Blizzard has not said it in so many words. The base-game Helltide (every hour, on the hour) is
-  Confirmed.
+- **When the Nahantu or Skovos Helltide runs, for certain.** Every other hour from 17:30 UTC, for
+  55 minutes, is Inferred from Blizzard's 3.3.0 wording, the rhythm before Season 16 and my in-game
+  checks; Blizzard has not said it in so many words. The base-game Helltide (every hour, on the
+  hour, 55 minutes) is Confirmed.
 - **The base-game region, for certain.** Predicted from a cycle that fitted over 2,000 hours before
   Season 16 and my in-game checks since; one forum report did not fit it, and the game can change it
   at any patch.

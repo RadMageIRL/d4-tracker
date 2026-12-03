@@ -67,18 +67,21 @@ describe('document title', () => {
 // Season 16: two Helltides at once (base game from the hour, Nahantu or Skovos from the half hour).
 // The title counts down to the next changeover of either one (decision D7).
 describe('tab title with two Helltides (Season 16)', () => {
-  // 2026-12-02 18:10:00 UTC: the Nahantu or Skovos Helltide changes over at 18:30, the base one at
-  // 19:00, the Legion starts at 18:30, the World Boss spawns at 20:00.
+  // 2026-12-02 18:10:00 UTC: the Nahantu or Skovos Helltide ends at 18:25 (the next one at 19:30), the
+  // base one ends at 18:55 and starts again at 19:00, Legions start at 18:30, 18:55 and 19:20, the
+  // World Boss spawns at 20:00.
   const s16 = Date.UTC(2026, 11, 2, 18, 10);
 
   it('counts a chosen Helltide down to the next changeover of either track', () => {
-    expect(tabTitle(at(s16), 'helltide', true)).toBe(`Helltide 20:00 left - ${APP_TITLE}`);
-    expect(tabTitle(at(s16 + 25 * 60000), 'helltide', true)).toBe(`Helltide 25:00 left - ${APP_TITLE}`);
+    expect(tabTitle(at(s16), 'helltide', true)).toBe(`Helltide 15:00 left - ${APP_TITLE}`);
+    // 18:35: the base one ends at 18:55.
+    expect(tabTitle(at(s16 + 25 * 60000), 'helltide', true)).toBe(`Helltide 20:00 left - ${APP_TITLE}`);
   });
 
   it('lets a Helltide changeover be the next event when it comes first', () => {
     const noLegion = at(s16).filter((s) => s.kind !== 'legion');
-    expect(tabTitle(noLegion, 'next', true)).toBe(`Helltide 20:00 - ${APP_TITLE}`);
-    expect(tabTitle(at(s16 + 21 * 60000), 'next', false)).toBe(`Legion in 24 min - ${APP_TITLE}`);
+    expect(tabTitle(noLegion, 'next', true)).toBe(`Helltide 15:00 - ${APP_TITLE}`);
+    // 19:01: the Legion at 19:20 comes before the Nahantu or Skovos start at 19:30 and the base end at 19:55.
+    expect(tabTitle(at(s16 + 51 * 60000), 'next', false)).toBe(`Legion in 19 min - ${APP_TITLE}`);
   });
 });

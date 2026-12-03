@@ -1,6 +1,7 @@
 // v0.8.0 Phase 1: the Helltide's two tracks (Season 16, patch 3.3.0). A base-game Helltide starts on
-// the hour, up the whole hour; an expansion one (Nahantu or Skovos) starts on the half hour, up the
-// whole hour, every other hour (v0.8.1: 17:30, 19:30, 21:30 UTC and so on); they run side by side. Everything that existed before tracks (the base schedule, reminder ids, calendar
+// the hour and runs 55 minutes, then a 5-minute gap (v0.8.2); an expansion one (Nahantu or Skovos)
+// starts on the half hour and runs 55 minutes (v0.8.2), every other hour (v0.8.1: 17:30, 19:30,
+// 21:30 UTC and so on); they run side by side. Everything that existed before tracks (the base schedule, reminder ids, calendar
 // ids, the World Boss and Legion) must come out exactly as it did.
 
 import { describe, expect, it } from 'vitest';
@@ -66,9 +67,9 @@ describe('the schedule data and its checks, with tracks', () => {
     expect(problems).toMatch(/legion: needs a base-track schedule/);
   });
 
-  it('starts the expansion track at the Season 16 launch, on the half hour, 60 of every 120 minutes, Inferred (Blizzard promises only the base-game one always)', () => {
+  it('starts the expansion track at the Season 16 launch, on the half hour, 55 of every 120 minutes, Inferred (Blizzard promises only the base-game one always)', () => {
     const x = helltide().schedules.find((s) => s.track === 'expansion')!;
-    expect([x.from, x.until, x.periodMinutes, x.durationMinutes]).toEqual(['2026-12-01T17:30:00Z', null, 120, 60]);
+    expect([x.from, x.until, x.periodMinutes, x.durationMinutes]).toEqual(['2026-12-01T17:30:00Z', null, 120, 55]);
     expect((Date.parse(x.anchor) / 1000) % 3600).toBe(1800);
     expect([x.interval.confidence, x.phase.confidence]).toEqual(['inferred', 'inferred']);
     expect(x.interval.sources.some((s) => s.kind === 'blizzard' && /always at least active in non-expansion zones/.test(s.quote ?? ''))).toBe(true);
@@ -131,69 +132,83 @@ describe('the base track is unchanged by the second one', () => {
   });
 });
 
-describe('the :00 and :30 changeovers (Season 16)', () => {
+describe('the Season 16 changeovers: base :00 and :55, Nahantu or Skovos :30 and :25', () => {
   const H = at('2026-12-02T18:00:00Z');
   const both = (t: number) => { const st = status(t); return { base: track(st, 'base'), x: track(st, 'expansion') }; };
 
-  it('at :00:00.000 a new base-game Helltide starts with 60:00 left; the expansion one is half way, 30:00 left', () => {
+  it('at :00:00.000 a new base-game Helltide starts with 55:00 left; the Nahantu or Skovos one (from :30) has 25:00 left', () => {
     const { base, x } = both(H);
-    expect([base.phase, base.active?.startMs, base.active?.endMs, base.msLeft, base.progress]).toEqual(['active', H, H + HOUR, HOUR, 0]);
-    expect([x.phase, x.active?.startMs, x.active?.endMs, x.msLeft, x.progress]).toEqual(['active', H - 30 * MIN, H + 30 * MIN, 30 * MIN, 0.5]);
+    expect([base.phase, base.active?.startMs, base.active?.endMs, base.msLeft, base.progress]).toEqual(['active', H, H + 55 * MIN, 55 * MIN, 0]);
+    expect([x.phase, x.active?.startMs, x.active?.endMs, x.msLeft, x.progress]).toEqual(['active', H - 30 * MIN, H + 25 * MIN, 25 * MIN, 30 / 55]);
   });
 
-  it('at :29:59.999 the expansion Helltide has 1 ms left and the base one 30:00.001', () => {
-    const { base, x } = both(H + 30 * MIN - 1);
+  it('at :24:59.999 the Nahantu or Skovos Helltide has 1 ms left and the base one 30:00.001', () => {
+    const { base, x } = both(H + 25 * MIN - 1);
     expect([x.phase, x.active?.startMs, x.msLeft]).toEqual(['active', H - 30 * MIN, 1]);
     expect([base.phase, base.active?.startMs, base.msLeft]).toEqual(['active', H, 30 * MIN + 1]);
   });
 
-  it('at :30:00.000 the Nahantu or Skovos Helltide ends with none after it: the next starts an hour later; the base one is half way', () => {
-    const { base, x } = both(H + 30 * MIN);
-    expect([x.phase, x.active, x.next?.startMs, x.msToNext]).toEqual(['waiting', null, H + 90 * MIN, HOUR]);
-    expect([base.phase, base.active?.startMs, base.msLeft, base.progress]).toEqual(['active', H, 30 * MIN, 0.5]);
-    // An hour later a new one starts, with 60:00 left.
-    const later = both(H + 90 * MIN).x;
-    expect([later.phase, later.active?.startMs, later.msLeft, later.progress]).toEqual(['active', H + 90 * MIN, HOUR, 0]);
+  it('at :25:00.000 the Nahantu or Skovos Helltide ends with none after it: the next starts at the :30 an hour later; the base one has 30:00 left', () => {
+    const { base, x } = both(H + 25 * MIN);
+    expect([x.phase, x.active, x.next?.startMs, x.msToNext]).toEqual(['waiting', null, H + 90 * MIN, 65 * MIN]);
+    expect([base.phase, base.active?.startMs, base.msLeft, base.progress]).toEqual(['active', H, 30 * MIN, 25 / 55]);
   });
 
-  it('at :59:59.999 the base Helltide has 1 ms left and the next Nahantu or Skovos one starts in 30:00.001', () => {
+  it('at :30:00.000 of the hour after, no Nahantu or Skovos Helltide starts; it starts at the next :30, with 55:00 left', () => {
+    const { base, x } = both(H + 30 * MIN);
+    expect([x.phase, x.active, x.next?.startMs, x.msToNext]).toEqual(['waiting', null, H + 90 * MIN, HOUR]);
+    expect([base.phase, base.active?.startMs, base.msLeft]).toEqual(['active', H, 25 * MIN]);
+    const later = both(H + 90 * MIN).x;
+    expect([later.phase, later.active?.startMs, later.active?.endMs, later.msLeft, later.progress]).toEqual(['active', H + 90 * MIN, H + 145 * MIN, 55 * MIN, 0]);
+  });
+
+  it('at :54:59.999 the base Helltide has 1 ms left; at :55 it waits 5:00 for the next on the hour', () => {
+    const last = both(H + 55 * MIN - 1).base;
+    expect([last.phase, last.active?.startMs, last.msLeft]).toEqual(['active', H, 1]);
+    const gap = both(H + 55 * MIN).base;
+    expect([gap.phase, gap.active, gap.next?.startMs, gap.msToNext]).toEqual(['waiting', null, H + HOUR, 5 * MIN]);
+  });
+
+  it('at :59:59.999 the next base Helltide starts in 1 ms and the next Nahantu or Skovos one in 30:00.001', () => {
     const { base, x } = both(H + HOUR - 1);
-    expect([base.active?.startMs, base.msLeft]).toEqual([H, 1]);
+    expect([base.phase, base.next?.startMs, base.msToNext]).toEqual(['waiting', H + HOUR, 1]);
     expect([x.phase, x.next?.startMs, x.msToNext]).toEqual(['waiting', H + 90 * MIN, 30 * MIN + 1]);
   });
 
-  it('keeps the base one active every minute of 48 hours, and the Nahantu or Skovos one active every other hour from :30 (1 ms either side of every :00 and :30)', () => {
+  it('keeps the base one active from :00 to :55 every hour of 48 hours, and the Nahantu or Skovos one from :30 to :25 every other hour (1 ms either side of every :00, :25, :30 and :55)', () => {
     const bad: string[] = [];
     let on = 0, all = 0;
     for (let m = 0; m < 48 * 60; m++) {
       const t0 = H + m * MIN;
-      const ts = m % 30 === 0 ? [t0 - 1, t0, t0 + 1] : [t0];
+      const ts = m % 30 === 0 || m % 60 === 55 || m % 60 === 25 ? [t0 - 1, t0, t0 + 1] : [t0];
       for (const t of ts) {
         const { base, x } = both(t);
-        if (base.phase !== 'active' || new Date(base.active!.startMs).getUTCMinutes() !== 0) bad.push(`${new Date(t).toISOString()} base ${base.phase}`);
-        // The last :30 before t: a Nahantu or Skovos Helltide runs from it when its UTC hour is odd (17:30, 19:30, ...).
+        const baseOn = new Date(t).getUTCMinutes() < 55;
+        if (baseOn !== (base.phase === 'active') || (baseOn && new Date(base.active!.startMs).getUTCMinutes() !== 0)) bad.push(`${new Date(t).toISOString()} base ${base.phase}`);
+        // The last :30 before t: a Nahantu or Skovos Helltide runs 55 minutes from it when its UTC hour is odd (17:30, 19:30, ...).
         const slot = Math.floor((t - 30 * MIN) / HOUR) * HOUR + 30 * MIN;
-        const expectOn = new Date(slot).getUTCHours() % 2 === 1;
+        const expectOn = new Date(slot).getUTCHours() % 2 === 1 && t - slot < 55 * MIN;
         if (expectOn !== (x.phase === 'active') || (expectOn && x.active!.startMs !== slot)) bad.push(`${new Date(t).toISOString()} expansion ${x.phase}`);
-        all++; if (x.phase === 'active') on++;
+        if (t === t0) { all++; if (x.phase === 'active') on++; }
       }
     }
     expect(bad).toEqual([]);
-    expect(Math.abs(on / all - 0.5)).toBeLessThan(0.01);
+    expect(on / all).toBeCloseTo(55 / 120, 10);
   });
 
-  it('runs the two side by side when both are up: they overlap by 30 minutes and never start at the same instant', () => {
-    let both30 = 0;
+  it('runs the two side by side when both are up: they overlap by 25 minutes and never start at the same instant', () => {
+    let both25 = 0;
     for (let k = 0; k < 24; k++) {
-      const t = H + k * HOUR + 10 * MIN;
-      const { base, x } = both(t);
-      if (x.phase !== 'active') continue;
-      const overlap = Math.min(base.active!.endMs, x.active!.endMs) - Math.max(base.active!.startMs, x.active!.startMs);
-      expect(overlap).toBe(30 * MIN);
-      expect(base.active!.startMs).not.toBe(x.active!.startMs);
-      both30++;
+      for (const t of [H + k * HOUR + 10 * MIN, H + k * HOUR + 40 * MIN]) {
+        const { base, x } = both(t);
+        if (x.phase !== 'active' || base.phase !== 'active') continue;
+        const overlap = Math.min(base.active!.endMs, x.active!.endMs) - Math.max(base.active!.startMs, x.active!.startMs);
+        expect(overlap).toBe(25 * MIN);
+        expect(base.active!.startMs).not.toBe(x.active!.startMs);
+        both25++;
+      }
     }
-    expect(both30).toBe(12);
+    expect(both25).toBe(24);
   });
 
   it('lists each track\'s next starts on its own grid', () => {
@@ -203,11 +218,16 @@ describe('the :00 and :30 changeovers (Season 16)', () => {
   });
 
   it('names the next change of either track (the tab title\'s countdown, D7)', () => {
-    expect(nextChange(status(H + 10 * MIN))).toEqual({ track: 'expansion', startMs: H + 30 * MIN, msTo: 20 * MIN });
-    expect(nextChange(status(H + 40 * MIN))).toEqual({ track: 'base', startMs: H + HOUR, msTo: 20 * MIN });
-    // At a changeover the one that just started is not "next": the other track's start is.
-    expect(nextChange(status(H + 30 * MIN))).toEqual({ track: 'base', startMs: H + HOUR, msTo: 30 * MIN });
-    expect(nextChange(status(H))).toEqual({ track: 'expansion', startMs: H + 30 * MIN, msTo: 30 * MIN });
+    // The Nahantu or Skovos one's end at :25 is a change.
+    expect(nextChange(status(H + 10 * MIN))).toEqual({ track: 'expansion', startMs: H + 25 * MIN, msTo: 15 * MIN });
+    // The base one's end at :55 is a change, and so is its start on the hour after the gap.
+    expect(nextChange(status(H + 40 * MIN))).toEqual({ track: 'base', startMs: H + 55 * MIN, msTo: 15 * MIN });
+    expect(nextChange(status(H + 56 * MIN))).toEqual({ track: 'base', startMs: H + HOUR, msTo: 4 * MIN });
+    // At a changeover the one that just changed is not "next": the other track's change is.
+    expect(nextChange(status(H + 25 * MIN))).toEqual({ track: 'base', startMs: H + 55 * MIN, msTo: 30 * MIN });
+    expect(nextChange(status(H))).toEqual({ track: 'expansion', startMs: H + 25 * MIN, msTo: 25 * MIN });
+    // In the hour with a Nahantu or Skovos start: its start at :30, then its end at :25.
+    expect(nextChange(status(H + HOUR + 10 * MIN))).toEqual({ track: 'expansion', startMs: H + 90 * MIN, msTo: 20 * MIN });
     // An event without tracks: its own next start.
     const wb = status(H, 'worldBoss');
     expect(nextChange(wb)).toEqual({ track: 'base', startMs: wb.next!.startMs, msTo: wb.msToNext });

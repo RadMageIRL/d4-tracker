@@ -44,8 +44,10 @@ describe('Coming up with two Helltides', () => {
       ['21:30', 'expansion', 'Nahantu or Skovos Helltide'],
       ['22:00', 'base', 'Base-game Helltide'],
     ]);
-    // Each runs an hour, so a calendar entry of one overlaps the other by half an hour.
-    expect(items.every((i) => i.endMs - i.startMs === HOUR)).toBe(true);
+    // Each runs 55 minutes (v0.8.2), so a calendar entry of one overlaps the other by 25 minutes.
+    expect(items.map((i) => [i.track, (i.endMs - i.startMs) / MIN])).toEqual([
+      ['expansion', 55], ['base', 55], ['base', 55], ['expansion', 55], ['base', 55],
+    ]);
   });
 
   it('passes the track to the note, so only the base-game start gets a region', () => {
@@ -113,16 +115,16 @@ describe('the radar with two Helltides', () => {
   const predict: RadarInput['predict'] = (kind, _s, track) => (kind !== 'helltide' ? []
     : track === 'expansion' ? possibleExpansion : [{ region: 'fractured_peaks', confidence: 'inferred' }]);
 
-  it('keeps a Nahantu mark lit for its own Helltide, to :30, past the base hour\'s end', () => {
+  it('keeps a Nahantu mark lit for its own Helltide, to :25, past the base hour\'s end', () => {
     const mark = obs({ event: 'helltide', at: '2026-12-02T19:40:00Z', region: 'nahantu' });
     const lit = (iso: string) => radarLights(input(iso, [mark])).filter((l) => l.region === 'nahantu');
     expect(lit('2026-12-02T19:50:00Z')).toEqual([{
-      kind: 'helltide', region: 'nahantu', startMs: at('2026-12-02T19:30:00Z'), untilMs: at('2026-12-02T20:30:00Z'),
+      kind: 'helltide', region: 'nahantu', startMs: at('2026-12-02T19:30:00Z'), untilMs: at('2026-12-02T20:25:00Z'),
       track: 'expansion', basis: 'seen', confidence: 'confirmed',
     }]);
     expect(lit('2026-12-02T20:10:00Z')).toHaveLength(1);
-    expect(lit('2026-12-02T20:29:59Z')).toHaveLength(1);
-    expect(lit('2026-12-02T20:30:00Z')).toEqual([]);
+    expect(lit('2026-12-02T20:24:59Z')).toHaveLength(1);
+    expect(lit('2026-12-02T20:25:00Z')).toEqual([]);
   });
 
   it('before Season 16, with one schedule in force, lights a Nahantu mark on it like any region', () => {
@@ -133,10 +135,10 @@ describe('the radar with two Helltides', () => {
     ]);
   });
 
-  it('keeps a base-game mark to the hour, not to :30', () => {
+  it('keeps a base-game mark to its end at :55, not to :30', () => {
     const mark = obs({ event: 'helltide', at: '2026-12-02T19:40:00Z', region: 'kehjistan' });
-    expect(radarLights(input('2026-12-02T19:59:59Z', [mark]))).toHaveLength(1);
-    expect(radarLights(input('2026-12-02T20:00:00Z', [mark]))).toEqual([]);
+    expect(radarLights(input('2026-12-02T19:54:59Z', [mark]))).toHaveLength(1);
+    expect(radarLights(input('2026-12-02T19:55:00Z', [mark]))).toEqual([]);
   });
 
   it('shows Nahantu and Skovos as one of these until one is seen, and the base-game region as predicted', () => {
@@ -181,9 +183,9 @@ describe('chest marks follow their own Helltide', () => {
     const spot = { key: 'nahantu|spot|hells-prize', region: 'nahantu', name: 'Spot', type: 'hells-prize', origin: 'yours' as const, confidence: 'confirmed' as const, sightings: 1, lastSeenMs: null };
     const mark = obs({ event: 'helltideChest', at: '2026-12-02T19:40:00Z', region: 'nahantu', place: 'Spot', chest: 'hells-prize' });
     const segs = trackSegmentsOf(helltide, 'expansion');
-    expect(chestState(spot, [mark], segs, types, at('2026-12-02T20:15:00Z'))).toMatchObject({ state: 'active', untilMs: at('2026-12-02T20:30:00Z') });
-    expect(chestState(spot, [mark], segs, types, at('2026-12-02T20:30:00Z'))).toEqual({ state: 'unverified' });
-    // Against the hourly schedule the same mark would have ended at 20:00.
+    expect(chestState(spot, [mark], segs, types, at('2026-12-02T20:15:00Z'))).toMatchObject({ state: 'active', untilMs: at('2026-12-02T20:25:00Z') });
+    expect(chestState(spot, [mark], segs, types, at('2026-12-02T20:25:00Z'))).toEqual({ state: 'unverified' });
+    // Against the base-game schedule the same mark would have ended at 19:55.
     expect(chestState(spot, [mark], helltide.segments, types, at('2026-12-02T20:15:00Z'))).toEqual({ state: 'unverified' });
   });
 });
