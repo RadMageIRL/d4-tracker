@@ -70,30 +70,48 @@
           "track": "expansion",
           "from": "2026-12-01T17:30:00Z",
           "until": null,
-          "periodMinutes": 60,
+          "periodMinutes": 120,
           "durationMinutes": 60,
-          "anchor": "2026-12-01T18:30:00Z",
+          "anchor": "2026-12-01T17:30:00Z",
           "interval": {
-            "confidence": "confirmed",
-            "note": "Season 16 (patch 3.3.0): a Helltide in Nahantu or Skovos lasts the hour, offset by 30 minutes from the base-game one, with no gap before the next; the changeover at :30 was checked in game.",
+            "confidence": "inferred",
+            "note": "Season 16 (patch 3.3.0): a Helltide in Nahantu or Skovos lasts the hour, every other hour. Blizzard's 3.3.0 notes promise a Helltide always active only in the base-game zones; before Season 16 the expansion Helltide ran every other hour (community tracker records); and an in-game check found one running from a :30 start and none in the hour after the next :30.",
             "sources": [
+              {
+                "kind": "blizzard",
+                "title": "Diablo IV patch 3.3.0 notes (2026-12-01)",
+                "url": "https://news.blizzard.com/en-us/article/24316980/diablo-iv-patch-notes",
+                "quote": "Helltides now start on the hour for base game zones and on the 30-minute mark in Nahantu/Skovos so a Helltide is always at least active in non-expansion zones."
+              },
               {
                 "kind": "blizzard",
                 "title": "Advance the War Against Death in Season of Tyrael's Gambit (2026-11-24)",
                 "url": "https://news.blizzard.com/en-us/article/24316979/advance-the-war-against-death-in-season-of-tyraels-gambit",
-                "quote": "Another will be up in either Nahantu or Skovos, offset by 30 minutes. This ensures there will always be a Helltide up in one of those two regions."
+                "quote": "Another will be up in either Nahantu or Skovos, offset by 30 minutes."
+              },
+              {
+                "kind": "community",
+                "title": "Community tracker records of the expansion Helltide before Season 16 (every other hour), read 2026-10-24 and 2026-12-02"
+              },
+              {
+                "kind": "observation",
+                "title": "Season 16 Helltides checked in game: one in Nahantu or Skovos from a :30 start, none after the next :30"
               }
             ]
           },
           "phase": {
-            "confidence": "confirmed",
-            "note": "On the half hour, in UTC, for Nahantu or Skovos. The first is modeled at the Season 16 launch, 17:30 UTC on December 1, by the official schedule; that one was not observed.",
+            "confidence": "inferred",
+            "note": "On the half hour, in UTC, for Nahantu or Skovos (Blizzard), at 17:30, 19:30, 21:30 and so on: which half hours comes from the in-game check, and matches the every-other-hour rhythm before Season 16 moved 30 minutes earlier. The first is modeled at the Season 16 launch, 17:30 UTC on December 1; that one was not observed.",
             "sources": [
               {
                 "kind": "blizzard",
                 "title": "Diablo IV patch 3.3.0 notes (2026-12-01)",
                 "url": "https://news.blizzard.com/en-us/article/24316980/diablo-iv-patch-notes",
                 "quote": "Helltides now start on the hour for base game zones and on the 30-minute mark in Nahantu/Skovos"
+              },
+              {
+                "kind": "observation",
+                "title": "Season 16 Helltides checked in game: one in Nahantu or Skovos from a :30 start, none after the next :30"
               }
             ]
           }

@@ -166,14 +166,18 @@ export function eventStatus(
 }
 
 /**
- * The next change of any track: the earliest next start across them (a Helltide track that runs
- * without a gap changes over at its next start). Null when no track has a next start.
+ * The next change of any track: a running Helltide's end, or with none running on that track, its
+ * next start (a track without a gap ends as its next one starts; the Nahantu or Skovos Helltide,
+ * every other hour, ends with none after it). An event without tracks: its next start. Null when
+ * nothing comes.
  */
 export function nextChange(st: EventStatus): { track: TrackId; startMs: number; msTo: number } | null {
-  const all = st.tracks ?? [{ id: 'base' as const, ...st }];
+  if (!st.tracks) return st.next && st.msToNext !== null ? { track: 'base', startMs: st.next.startMs, msTo: st.msToNext } : null;
   let best: { track: TrackId; startMs: number; msTo: number } | null = null;
-  for (const t of all) {
-    if (t.next && t.msToNext !== null && (!best || t.next.startMs < best.startMs)) best = { track: t.id, startMs: t.next.startMs, msTo: t.msToNext };
+  for (const t of st.tracks) {
+    const running = t.phase === 'active' && t.active && t.msLeft !== null;
+    const change = running ? { at: t.active!.endMs, msTo: t.msLeft! } : t.next && t.msToNext !== null ? { at: t.next.startMs, msTo: t.msToNext } : null;
+    if (change && (!best || change.at < best.startMs)) best = { track: t.id, startMs: change.at, msTo: change.msTo };
   }
   return best;
 }

@@ -8,15 +8,17 @@ browser from rules kept in this repository; it does not depend on any other trac
 
 Live at https://radmagelabs.com/d4/
 
-![Diablo IV Tracker v0.8.0 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; the Helltide card with a row for each Season 16 Helltide, the base-game one with 38:47 left, ending at 9:00 PM, its region Fractured Peaks predicted, and the Nahantu or Skovos one with 8:47 left, ending at 8:30 PM; the World Boss in 3:08:47, Ashava predicted, the last spawn 21 minutes ago with a Mark done link; the next Legion in 13:47 with its six candidate sites folded; each card marked Interval and Start time: Confirmed and Checked today; the Sanctuary Event Radar with its status strip for both Helltides, the World Boss and the Legion, Fractured Peaks outlined as the predicted base-game Helltide and Nahantu and Skovos dotted as one of these for the other Helltide; six hours of Coming up with both Helltides named; the sightings log with the shared start-time checks; the Season 16 panel, Season of Tyrael's Gambit, 1 day in; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
+![Diablo IV Tracker v0.8.1 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; the Helltide card with a row for each Season 16 Helltide, the base-game one with 38:47 left, ending at 9:00 PM, its region Dry Steppes predicted, and the Nahantu or Skovos one with 8:47 left, ending at 8:30 PM; the World Boss in 3:08:47, Ashava predicted, the last spawn 21 minutes ago with a Mark done link; the next Legion in 13:47 with its six candidate sites folded; the World Boss and Legion cards marked Interval and Start time: Confirmed and the Helltide card Inferred (for its Nahantu or Skovos row), each Checked today; the Sanctuary Event Radar with its status strip for both Helltides, the World Boss and the Legion, Dry Steppes outlined as the predicted base-game Helltide and Nahantu and Skovos dotted as one of these for the other Helltide; six hours of Coming up with both Helltides named, the Nahantu or Skovos one every other hour; the sightings log with the shared start-time checks; the Season 16 panel, Season of Tyrael's Gambit, 1 day in; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
 
 ## What it shows
 
-- **Helltide.** Season 16 has two Helltides at once, and the card has a row for each: the
-  base-game Helltide, on the hour for the whole hour, and the Nahantu or Skovos Helltide, from :30
-  past each hour for the whole hour. Each row has its own countdown, end time and progress bar,
-  and the base-game row shows its predicted region. The card breathes while a Helltide is on. Mark
-  the region a Helltide is in and the card and the radar show it as seen until that Helltide ends.
+- **Helltide.** Season 16 has two Helltides, and the card has a row for each: the base-game
+  Helltide, on the hour for the whole hour, every hour, and the Nahantu or Skovos Helltide, from :30
+  for the whole hour, every other hour (17:30, 19:30, 21:30 UTC and so on). Each row has its own
+  countdown and progress bar, with the end time while it runs or the next start (dimmed) while it
+  does not, and the base-game row shows its predicted region. The card breathes while a Helltide is
+  on. Mark the region a Helltide is in and the card and the radar show it as seen until that
+  Helltide ends.
 - **World Boss.** A countdown to the next spawn, when the last one spawned, the next three, and
   the predicted boss. Every fourth spawn brings a second World Boss in Nahantu or Skovos, and the
   card says so. From an hour before a spawn the card says to check the in-game map, which then shows
@@ -31,14 +33,14 @@ Live at https://radmagelabs.com/d4/
   Helltide begins", "Nahantu or Skovos Helltide begins"). Pick Helltide, World Boss or Legion to
   list only that event's starts, each with what is predicted for it: the base-game Helltide's
   region, the World Boss's boss, the Legion's candidates. The dropdown beside the heading sets how
-  far ahead each list looks, 6 to 24 hours (the World Boss starts at a day and goes up to 72
-  hours), and each list remembers its own. Star an event (☆ beside its name on its card) and the ★
-  pick lists just your starred events. **Add to calendar** saves what the list shows as a calendar
-  file (.ics) for Google Calendar, Outlook or Apple Calendar: each start with its prediction written
-  out and a reminder (your own reminder time for that event, otherwise 10 minutes before). The two
-  Helltides are separate entries that overlap by half an hour, as they do in game. Importing it
-  again updates those starts instead of adding copies, including base-game Helltides exported by
-  earlier versions.
+  far ahead each list looks, 6 to 24 hours (the World Boss starts at a day and goes up to 72 hours),
+  and each list remembers its own. Star an event (☆ beside its name on its card) and the ★ pick
+  lists just your starred events. **Add to calendar** saves what the list shows as a calendar file
+  (.ics) for Google Calendar, Outlook or Apple Calendar: each start with its prediction written out
+  and a reminder (your own reminder time for that event, otherwise 10 minutes before). The two
+  Helltides are separate entries that overlap by half an hour when both run, as they do in game.
+  Importing it again updates those starts instead of adding copies, including base-game Helltides
+  exported by earlier versions.
 - **Latest news.** A bar above the cards, closed until you open it, with the eight newest posts
   from Blizzard News (patch notes, PTRs, season updates and the rest), each with its category, its
   date and a link to the post on news.blizzard.com. Opening it asks radmagelabs.com, which passes
@@ -99,7 +101,7 @@ Every piece of data carries one of three labels, shown as badges on the page:
 | Event | Interval | Where the cycle starts |
 | --- | --- | --- |
 | Helltide (base game) | every hour, active the whole hour from Season 16 (Confirmed, patch 3.3.0; 55 minutes before it, patch 1.3.0) | on the hour, UTC (Confirmed, same notes) |
-| Helltide (Nahantu or Skovos) | every hour, active the whole hour, from Season 16 (Confirmed, Season 16 announcement) | at :30 past the hour, UTC (Confirmed, patch 3.3.0) |
+| Helltide (Nahantu or Skovos) | every other hour, active the whole hour, from Season 16 (Inferred, see below) | at :30 past the hour, UTC (Confirmed, patch 3.3.0); which half hours (17:30, 19:30, ...) Inferred |
 | World Boss | every 3.5 hours (Confirmed, patch 1.2.0) | Unix time mod 12600 = 10800, e.g. 04:00, 07:30, 11:00 UTC on 2026-10-24 (Confirmed, in-game checks) |
 | Legion | every 25 minutes (Confirmed, patch 1.2.0) | Unix time mod 1500 = 1200, e.g. 01:35, 02:00, 02:25 UTC (Confirmed, in-game checks) |
 
@@ -140,12 +142,14 @@ spawn. The second boss of a double spawn is shown as one of Nahantu or Skovos.
 The base-game Helltide moves one region along a fixed cycle every hour (Fractured Peaks, Scosglen,
 Dry Steppes, Kehjistan, Hawezar, then again): community trackers' records of the current region fit
 this in every recorded hour from 2026-04-29 19:00 UTC to the end of Season 15, over 2,000 hours
-across two season starts. Season 16 moved its place in the cycle, so the cycle is pinned to a
-Season 16 Helltide a player reported from in game (Kehjistan, 2026-12-02 03:00 UTC). That single
-report makes it the least certain prediction on the page. The Nahantu or Skovos Helltide's region
-is not predicted, because no order for it is known: Blizzard says only that it is "either Nahantu
-or Skovos", so the radar shows both as one of these. A region you mark shows as seen for that
-Helltide only.
+across two season starts. Season 16 kept its place in the cycle: a Season 16 Helltide I checked in
+game falls exactly where the cycle stood before, so the cycle runs on from the first Season 16
+Helltide (December 1, 18:00 UTC) in its old place. Known miss: one player's forum report of a
+Kehjistan Helltide at 03:00 UTC on December 2, an hour the cycle gives to Fractured Peaks (v0.8.0
+was pinned to that report, so it predicted the wrong region every hour). The Nahantu or Skovos
+Helltide's region is not predicted, because no order for it is known: Blizzard says only that it
+is "either Nahantu or Skovos", so the radar shows both as one of these. A region you mark shows as
+seen for that Helltide only.
 
 A region's panel says plainly that it can host a Helltide. The data keeps the sources: Blizzard
 names Nahantu and Skovos as the second Helltide's regions (which says nothing about which one has
@@ -179,10 +183,13 @@ Announced changes are part of the data. **Season 16's Helltides.** From the Seas
 (December 1, 2026, 17:30 UTC), Blizzard's announcement and the 3.3.0 patch notes give two Helltides
 at once: "One Helltide will always be up in the original zones for one hour. Another will be up in
 either Nahantu or Skovos, offset by 30 minutes." The base-game Helltide starts on the hour, the
-other on the half hour, and I checked both changeovers in game after the launch. The tracker's
-schedules switch at the launch: from then on it times both Helltides, each active the whole hour
-with no gap, as two schedules (tracks) of the one Helltide event. Helltides that began before the
-launch keep their old 55-minute window.
+other on the half hour, and I checked both changeovers in game after the launch. Blizzard promises
+only the base-game one always ("a Helltide is always at least active in non-expansion zones", 3.3.0
+notes). The Nahantu or Skovos Helltide runs every other hour: before Season 16 it ran every other
+hour too, and in game I found one running from a :30 start and none in the hour after the next
+:30. So the tracker times it from 17:30, 19:30, 21:30 UTC and so on, labeled Inferred (v0.8.0
+timed it every hour). The tracker's schedules switch at the launch, as two schedules (tracks) of
+the one Helltide event. Helltides that began before the launch keep their old 55-minute window.
 
 ## What it does not know
 
@@ -194,6 +201,13 @@ launch keep their old 55-minute window.
   the in-game map shows it.
 - **Whether the Nahantu or Skovos Helltide is in Nahantu or in Skovos.** Not predicted; the in-game
   map shows it.
+- **When the Nahantu or Skovos Helltide runs, for certain.** Every other hour from 17:30 UTC is
+  Inferred from Blizzard's 3.3.0 wording, the rhythm before Season 16 and my in-game checks;
+  Blizzard has not said it in so many words. The base-game Helltide (every hour, on the hour) is
+  Confirmed.
+- **The base-game region, for certain.** Predicted from a cycle that fitted over 2,000 hours before
+  Season 16 and my in-game checks since; one forum report did not fit it, and the game can change it
+  at any patch.
 - **Which chests are active right now.** Chest spots are a fixed set in each Helltide zone and the
   active ones move during a Helltide, by players' reports from before Season 16. Only someone in
   that Helltide can say which are active; a region's panel keeps the spots you log and lets you

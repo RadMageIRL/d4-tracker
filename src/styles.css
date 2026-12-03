@@ -339,6 +339,9 @@ details.about .muted { margin: 8px 0 0; font-size: 12px; color: var(--text-faint
 .track-facts { margin: 2px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
 .track-facts dt { color: var(--text-faint); }
 .track-facts dd { margin: 0; }
+/* No Helltide running on this row (the Nahantu or Skovos one runs every other hour): dimmed, bar muted. */
+.track.waiting .track-big { color: var(--text-dim); }
+.track.waiting .progress > span { background: var(--text-faint); }
 .track-facts .hint { font-size: 13px; }
 /* Compact and the pop-out: label and countdown on one line, a thin bar under, no region line. */
 /* One label column for both rows, so the two countdowns line up. */

@@ -35,12 +35,11 @@ describe('track names', () => {
 describe('Coming up with two Helltides', () => {
   const NOW = at('2026-12-02T19:10:00Z');
 
-  it('lists both tracks\' starts, in time order, each named and marked by its track', () => {
+  it('lists both tracks\' starts, in time order, each named and marked by its track (Nahantu or Skovos every other hour)', () => {
     const items = timelineItems([status('helltide', NOW)], NOW, 3 * HOUR, 50);
     expect(items.map((i) => [new Date(i.startMs).toISOString().slice(11, 16), i.track, i.name])).toEqual([
       ['19:30', 'expansion', 'Nahantu or Skovos Helltide'],
       ['20:00', 'base', 'Base-game Helltide'],
-      ['20:30', 'expansion', 'Nahantu or Skovos Helltide'],
       ['21:00', 'base', 'Base-game Helltide'],
       ['21:30', 'expansion', 'Nahantu or Skovos Helltide'],
       ['22:00', 'base', 'Base-game Helltide'],

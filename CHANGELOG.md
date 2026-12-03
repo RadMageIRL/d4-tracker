@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.8.1 (2026-12-02)
+
+- The base-game Helltide region is predicted in the place the cycle had before Season 16. v0.8.0
+  pinned the cycle to one player's forum report of a Kehjistan Helltide (December 2, 03:00 UTC),
+  which put every prediction three regions off. A Season 16 Helltide I checked in game falls
+  exactly where the cycle stood before the patch, which the community tracker records fit for over
+  2,000 hours, so Season 16 did not move it. The cycle now runs on from the first Season 16
+  Helltide (December 1, 18:00 UTC), and the forum report is listed as a known miss. Still labeled
+  Predicted; a region you mark as seen still wins.
+- The Nahantu or Skovos Helltide runs every other hour, not every hour: from 17:30, 19:30, 21:30 UTC
+  and so on, for the hour. Blizzard's 3.3.0 notes promise a Helltide always only in the base-game
+  zones; before Season 16 the expansion Helltide ran every other hour; and in game I found one
+  running from a :30 start and none in the hour after the next :30. v0.8.0 timed it every hour and
+  labeled that Confirmed; it is now labeled Inferred. Between two of them its row counts down to the
+  next start, dimmed with a muted bar so it never reads as a running Helltide, the radar shows no
+  Nahantu or Skovos outline, and Coming up, reminders and calendar files list only the hours it
+  runs. The tab title's Helltide countdown counts to the next change of either Helltide, a start or
+  an end.
+- Unchanged: the base-game Helltide timer (every hour, on the hour, Confirmed), the Nahantu or
+  Skovos Helltide's region (not predicted), the World Boss and Legion schedules and predictions,
+  and the radar's design.
+
 ## v0.8.0 (2026-12-02)
 
 Full support for Season 16 (Season of Tyrael's Gambit, patch 3.3.0): both Helltides timed at once,

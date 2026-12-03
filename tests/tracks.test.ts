@@ -1,6 +1,6 @@
 // v0.8.0 Phase 1: the Helltide's two tracks (Season 16, patch 3.3.0). A base-game Helltide starts on
-// the hour and an expansion one (Nahantu or Skovos) on the half hour, each up the whole hour; they
-// run side by side. Everything that existed before tracks (the base schedule, reminder ids, calendar
+// the hour, up the whole hour; an expansion one (Nahantu or Skovos) starts on the half hour, up the
+// whole hour, every other hour (v0.8.1: 17:30, 19:30, 21:30 UTC and so on); they run side by side. Everything that existed before tracks (the base schedule, reminder ids, calendar
 // ids, the World Boss and Legion) must come out exactly as it did.
 
 import { describe, expect, it } from 'vitest';
@@ -66,12 +66,13 @@ describe('the schedule data and its checks, with tracks', () => {
     expect(problems).toMatch(/legion: needs a base-track schedule/);
   });
 
-  it('starts the expansion track at the Season 16 launch, on the half hour, 60 of every 60 minutes, by Blizzard\'s words', () => {
+  it('starts the expansion track at the Season 16 launch, on the half hour, 60 of every 120 minutes, Inferred (Blizzard promises only the base-game one always)', () => {
     const x = helltide().schedules.find((s) => s.track === 'expansion')!;
-    expect([x.from, x.until, x.periodMinutes, x.durationMinutes]).toEqual(['2026-12-01T17:30:00Z', null, 60, 60]);
+    expect([x.from, x.until, x.periodMinutes, x.durationMinutes]).toEqual(['2026-12-01T17:30:00Z', null, 120, 60]);
     expect((Date.parse(x.anchor) / 1000) % 3600).toBe(1800);
-    expect([x.interval.confidence, x.phase.confidence]).toEqual(['confirmed', 'confirmed']);
-    for (const c of [x.interval, x.phase]) expect(c.sources.every((s) => s.kind === 'blizzard' && s.quote && s.url)).toBe(true);
+    expect([x.interval.confidence, x.phase.confidence]).toEqual(['inferred', 'inferred']);
+    expect(x.interval.sources.some((s) => s.kind === 'blizzard' && /always at least active in non-expansion zones/.test(s.quote ?? ''))).toBe(true);
+    for (const c of [x.interval, x.phase]) expect(c.sources.some((s) => s.kind === 'blizzard' && s.quote && s.url)).toBe(true);
     // The season record, the base switch and the expansion start are one instant.
     const s16 = SEASONS.seasons.find((s) => s.number === 16)!;
     const base = helltide().schedules.filter((s) => s.track === undefined);
@@ -146,46 +147,59 @@ describe('the :00 and :30 changeovers (Season 16)', () => {
     expect([base.phase, base.active?.startMs, base.msLeft]).toEqual(['active', H, 30 * MIN + 1]);
   });
 
-  it('at :30:00.000 a new expansion Helltide starts with 60:00 left; the base one is half way', () => {
+  it('at :30:00.000 the Nahantu or Skovos Helltide ends with none after it: the next starts an hour later; the base one is half way', () => {
     const { base, x } = both(H + 30 * MIN);
-    expect([x.phase, x.active?.startMs, x.msLeft, x.progress]).toEqual(['active', H + 30 * MIN, HOUR, 0]);
+    expect([x.phase, x.active, x.next?.startMs, x.msToNext]).toEqual(['waiting', null, H + 90 * MIN, HOUR]);
     expect([base.phase, base.active?.startMs, base.msLeft, base.progress]).toEqual(['active', H, 30 * MIN, 0.5]);
+    // An hour later a new one starts, with 60:00 left.
+    const later = both(H + 90 * MIN).x;
+    expect([later.phase, later.active?.startMs, later.msLeft, later.progress]).toEqual(['active', H + 90 * MIN, HOUR, 0]);
   });
 
-  it('at :59:59.999 the base Helltide has 1 ms left and the expansion one 30:00.001', () => {
+  it('at :59:59.999 the base Helltide has 1 ms left and the next Nahantu or Skovos one starts in 30:00.001', () => {
     const { base, x } = both(H + HOUR - 1);
     expect([base.active?.startMs, base.msLeft]).toEqual([H, 1]);
-    expect([x.active?.startMs, x.msLeft]).toEqual([H + 30 * MIN, 30 * MIN + 1]);
+    expect([x.phase, x.next?.startMs, x.msToNext]).toEqual(['waiting', H + 90 * MIN, 30 * MIN + 1]);
   });
 
-  it('keeps both active through 48 hours: every minute, and 1 ms either side of every :00 and :30', () => {
+  it('keeps the base one active every minute of 48 hours, and the Nahantu or Skovos one active every other hour from :30 (1 ms either side of every :00 and :30)', () => {
     const bad: string[] = [];
+    let on = 0, all = 0;
     for (let m = 0; m < 48 * 60; m++) {
       const t0 = H + m * MIN;
       const ts = m % 30 === 0 ? [t0 - 1, t0, t0 + 1] : [t0];
       for (const t of ts) {
         const { base, x } = both(t);
-        if (base.phase !== 'active' || x.phase !== 'active') bad.push(`${new Date(t).toISOString()} ${base.phase}/${x.phase}`);
-        else if (new Date(base.active!.startMs).getUTCMinutes() !== 0 || new Date(x.active!.startMs).getUTCMinutes() !== 30) bad.push(`${new Date(t).toISOString()} off grid`);
+        if (base.phase !== 'active' || new Date(base.active!.startMs).getUTCMinutes() !== 0) bad.push(`${new Date(t).toISOString()} base ${base.phase}`);
+        // The last :30 before t: a Nahantu or Skovos Helltide runs from it when its UTC hour is odd (17:30, 19:30, ...).
+        const slot = Math.floor((t - 30 * MIN) / HOUR) * HOUR + 30 * MIN;
+        const expectOn = new Date(slot).getUTCHours() % 2 === 1;
+        if (expectOn !== (x.phase === 'active') || (expectOn && x.active!.startMs !== slot)) bad.push(`${new Date(t).toISOString()} expansion ${x.phase}`);
+        all++; if (x.phase === 'active') on++;
       }
     }
     expect(bad).toEqual([]);
+    expect(Math.abs(on / all - 0.5)).toBeLessThan(0.01);
   });
 
-  it('runs the two side by side: they overlap by 30 minutes and never start at the same instant', () => {
+  it('runs the two side by side when both are up: they overlap by 30 minutes and never start at the same instant', () => {
+    let both30 = 0;
     for (let k = 0; k < 24; k++) {
       const t = H + k * HOUR + 10 * MIN;
       const { base, x } = both(t);
+      if (x.phase !== 'active') continue;
       const overlap = Math.min(base.active!.endMs, x.active!.endMs) - Math.max(base.active!.startMs, x.active!.startMs);
       expect(overlap).toBe(30 * MIN);
       expect(base.active!.startMs).not.toBe(x.active!.startMs);
+      both30++;
     }
+    expect(both30).toBe(12);
   });
 
   it('lists each track\'s next starts on its own grid', () => {
     const { base, x } = both(H + 10 * MIN);
     expect([base.next?.startMs, ...base.later.map((o) => o.startMs)]).toEqual([1, 2, 3, 4].map((h) => H + h * HOUR));
-    expect([x.next?.startMs, ...x.later.map((o) => o.startMs)]).toEqual([0, 1, 2, 3].map((h) => H + h * HOUR + 30 * MIN));
+    expect([x.next?.startMs, ...x.later.map((o) => o.startMs)]).toEqual([1.5, 3.5, 5.5, 7.5].map((h) => H + h * HOUR));
   });
 
   it('names the next change of either track (the tab title\'s countdown, D7)', () => {
@@ -216,7 +230,8 @@ describe('season transitions in the Helltide schedule', () => {
     expect(step('2026-12-01T17:30:00Z')).toEqual(['active', T('17:00'), T('18:00'), 'active', T('17:30')]);
     expect(step('2026-12-01T17:55:00Z')).toEqual(['waiting', null, T('18:00'), 'active', T('17:30')]);
     expect(step('2026-12-01T18:00:00Z')).toEqual(['active', T('18:00'), T('19:00'), 'active', T('17:30')]);
-    expect(step('2026-12-01T18:30:00Z')).toEqual(['active', T('18:00'), T('19:00'), 'active', T('18:30')]);
+    expect(step('2026-12-01T18:30:00Z')).toEqual(['active', T('18:00'), T('19:00'), 'waiting', null]);
+    expect(step('2026-12-01T19:30:00Z')).toEqual(['active', T('19:00'), T('20:00'), 'active', T('19:30')]);
   });
 
   it('across the Season 15 launch (2026-09-15 16:30 UTC) the Helltide kept its hourly 55 minutes', () => {
@@ -232,18 +247,19 @@ describe('time zones and daylight saving', () => {
   it('in a :30 zone (Kolkata) the base Helltide changes at :30 local and the expansion one on the hour', () => {
     const st = status(at('2026-12-02T18:10:00Z'));
     expect(hhmm(track(st, 'base').next!.startMs, 'Asia/Kolkata')).toBe('00:30');
-    expect(hhmm(track(st, 'expansion').next!.startMs, 'Asia/Kolkata')).toBe('00:00');
+    expect(hhmm(track(st, 'expansion').next!.startMs, 'Asia/Kolkata')).toBe('01:00');
   });
 
-  it('keeps both tracks hourly in UTC through a spring-forward night (New York, 2027-03-14) and an autumn one (2027-11-07)', () => {
+  it('keeps both tracks on their UTC grid through a spring-forward night (New York, 2027-03-14) and an autumn one (2027-11-07)', () => {
     for (const [from, expectBase, expectX] of [
-      ['2027-03-14T04:10:00Z', ['00:00', '01:00', '03:00', '04:00'], ['23:30', '00:30', '01:30', '03:30']],
-      ['2027-11-07T04:10:00Z', ['01:00', '01:00', '02:00', '03:00'], ['00:30', '01:30', '01:30', '02:30']],
+      ['2027-03-14T04:10:00Z', ['00:00', '01:00', '03:00', '04:00'], ['00:30', '03:30', '05:30', '07:30']],
+      ['2027-11-07T04:10:00Z', ['01:00', '01:00', '02:00', '03:00'], ['01:30', '02:30', '04:30', '06:30']],
     ] as const) {
       const st = status(at(from));
       const b = [track(st, 'base').next!, ...track(st, 'base').later].map((o) => o.startMs);
       const x = [track(st, 'expansion').next!, ...track(st, 'expansion').later].map((o) => o.startMs);
-      for (const list of [b, x]) expect(list.slice(1).map((v, i) => v - list[i]!)).toEqual([HOUR, HOUR, HOUR]);
+      expect(b.slice(1).map((v, i) => v - b[i]!)).toEqual([HOUR, HOUR, HOUR]);
+      expect(x.slice(1).map((v, i) => v - x[i]!)).toEqual([2 * HOUR, 2 * HOUR, 2 * HOUR]);
       expect(b.map((v) => hhmm(v, 'America/New_York'))).toEqual([...expectBase]);
       expect(x.map((v) => hhmm(v, 'America/New_York'))).toEqual([...expectX]);
     }
@@ -270,9 +286,9 @@ describe('Helltide regions for each Season 16 track: the base-game one from its 
   });
 
   it('predicts the region of a base start on the hour, and none for a start on the half hour', () => {
-    expect(source.predicted('helltide', at('2026-12-02T18:00:00Z'), NOW)).toEqual({ location: 'Kehjistan' });
-    expect(source.predicted('helltide', at('2026-12-03T05:00:00Z'), NOW)).toEqual({ location: 'Hawezar' });
-    expect(source.radarPredictions('helltide', at('2026-12-02T18:00:00Z'), NOW, 'base')).toEqual([{ region: 'kehjistan', confidence: 'inferred' }]);
+    expect(source.predicted('helltide', at('2026-12-02T18:00:00Z'), NOW)).toEqual({ location: 'Fractured Peaks' });
+    expect(source.predicted('helltide', at('2026-12-03T05:00:00Z'), NOW)).toEqual({ location: 'Scosglen' });
+    expect(source.radarPredictions('helltide', at('2026-12-02T18:00:00Z'), NOW, 'base')).toEqual([{ region: 'fractured_peaks', confidence: 'inferred' }]);
     for (const iso of ['2026-12-02T18:30:00Z', '2026-12-03T05:30:00Z']) {
       expect(source.predicted('helltide', at(iso), NOW)).toEqual({});
       expect(source.helltideAt(at(iso))).toMatchObject({ base: null, expansion: null });
@@ -299,14 +315,16 @@ describe('reminder ids and calendar ids', () => {
     expect(r.every((x) => x.track === undefined)).toBe(true);
   });
 
-  it('fires expansion reminders on the half hour, named by track, never sharing an id with a base one', () => {
+  it('fires expansion reminders on the half hour it starts (every other hour), named by track, never sharing an id with a base one', () => {
     const rules: ReminderRule[] = [{ kind: 'helltide', leadMinutes: 5 }, { kind: 'helltide', leadMinutes: 5, track: 'expansion' }];
-    const r = remindersBetween(segs, rules, H, H + 2 * HOUR, tracks);
+    const r = remindersBetween(segs, rules, H, H + 4 * HOUR, tracks);
     expect(r.map((x) => [x.id, x.fireAtMs])).toEqual([
-      [`helltide:expansion:${H + 30 * MIN}:5`, H + 25 * MIN],
       [`helltide:${H + HOUR}:5`, H + 55 * MIN],
       [`helltide:expansion:${H + 90 * MIN}:5`, H + 85 * MIN],
       [`helltide:${H + 2 * HOUR}:5`, H + 115 * MIN],
+      [`helltide:${H + 3 * HOUR}:5`, H + 175 * MIN],
+      [`helltide:expansion:${H + 210 * MIN}:5`, H + 205 * MIN],
+      [`helltide:${H + 4 * HOUR}:5`, H + 235 * MIN],
     ]);
     expect(new Set(r.map((x) => x.id)).size).toBe(r.length);
   });
@@ -322,11 +340,12 @@ describe('reminder ids and calendar ids', () => {
     expect(remindersBetween(segs, [{ kind: 'helltide', leadMinutes: 0, track: 'expansion' }], H, H + 2 * HOUR)).toEqual([]);
   });
 
-  it('fires a changeover reminder once across checks at the :30 boundary (a reload or a second tab)', () => {
+  it('fires a Nahantu or Skovos start reminder once across checks at its :30 boundary (a reload or a second tab), and none at a :30 with no start', () => {
     const rules: ReminderRule[] = [{ kind: 'helltide', leadMinutes: 0 }, { kind: 'helltide', leadMinutes: 0, track: 'expansion' }];
-    const first = dueReminders(segs, rules, H + 30 * MIN - 1, H + 30 * MIN + 500, tracks);
-    expect(first.map((x) => x.id)).toEqual([`helltide:expansion:${H + 30 * MIN}:0`]);
-    expect(dueReminders(segs, rules, H + 30 * MIN + 500, H + 31 * MIN, tracks)).toEqual([]);
+    const first = dueReminders(segs, rules, H + 90 * MIN - 1, H + 90 * MIN + 500, tracks);
+    expect(first.map((x) => x.id)).toEqual([`helltide:expansion:${H + 90 * MIN}:0`]);
+    expect(dueReminders(segs, rules, H + 90 * MIN + 500, H + 91 * MIN, tracks)).toEqual([]);
+    expect(dueReminders(segs, rules, H + 30 * MIN - 1, H + 30 * MIN + 500, tracks)).toEqual([]);
   });
 
   it('keeps a base calendar UID exactly as before tracks, so a new export updates the old 55-minute entries', () => {
@@ -347,12 +366,12 @@ describe('each Helltide track shows only its own sightings (the two rows of the 
     regions: LOCATIONS.regions, arenas: LOCATIONS.worldBossArenas, bosses: bossNames(), helltideCycles: HELLTIDE_CYCLES,
   });
   const occ = (iso: string) => ({ index: 0, startMs: at(iso), endMs: at(iso) + HOUR });
-  const NOW = at('2026-12-02T18:45:00Z');
+  const NOW = at('2026-12-02T19:45:00Z');
 
   it('puts a Nahantu mark on the Nahantu or Skovos row and a Kehjistan mark on the base row, each alone', () => {
-    const s = source([mark('2026-12-02T18:40:00Z', 'nahantu'), mark('2026-12-02T18:41:00Z', 'kehjistan')]);
-    expect(s.trackDetails('helltide', 'expansion', occ('2026-12-02T18:30:00Z'), NOW).location).toMatchObject({ known: true, value: 'Nahantu', basis: 'seen' });
-    expect(s.trackDetails('helltide', 'base', occ('2026-12-02T18:00:00Z'), NOW).location).toMatchObject({ known: true, value: 'Kehjistan', basis: 'seen' });
+    const s = source([mark('2026-12-02T19:40:00Z', 'nahantu'), mark('2026-12-02T19:41:00Z', 'kehjistan')]);
+    expect(s.trackDetails('helltide', 'expansion', occ('2026-12-02T19:30:00Z'), NOW).location).toMatchObject({ known: true, value: 'Nahantu', basis: 'seen' });
+    expect(s.trackDetails('helltide', 'base', occ('2026-12-02T19:00:00Z'), NOW).location).toMatchObject({ known: true, value: 'Kehjistan', basis: 'seen' });
   });
 
   it('matches a Nahantu or Skovos mark to the half-hour Helltide it falls in, not the base hour', () => {
@@ -360,12 +379,12 @@ describe('each Helltide track shows only its own sightings (the two rows of the 
     expect(s.trackDetails('helltide', 'expansion', occ('2026-12-02T18:30:00Z'), NOW).location.known).toBe(false);
     expect(s.trackDetails('helltide', 'expansion', occ('2026-12-02T17:30:00Z'), NOW).location).toMatchObject({ known: true, value: 'Skovos' });
     // The base row keeps its own prediction: a Skovos mark is not about it.
-    expect(s.trackDetails('helltide', 'base', occ('2026-12-02T18:00:00Z'), NOW).location).toMatchObject({ value: 'Kehjistan', basis: 'predicted' });
+    expect(s.trackDetails('helltide', 'base', occ('2026-12-02T18:00:00Z'), NOW).location).toMatchObject({ value: 'Fractured Peaks', basis: 'predicted' });
   });
 
   it('predicts a region on the base-game row only', () => {
     const s = source([]);
-    expect(s.trackDetails('helltide', 'base', occ('2026-12-02T18:00:00Z'), NOW).location).toMatchObject({ known: true, value: 'Kehjistan', basis: 'predicted' });
+    expect(s.trackDetails('helltide', 'base', occ('2026-12-02T18:00:00Z'), NOW).location).toMatchObject({ known: true, value: 'Fractured Peaks', basis: 'predicted' });
     expect(s.trackDetails('helltide', 'expansion', occ('2026-12-02T18:30:00Z'), NOW).location.known).toBe(false);
   });
 

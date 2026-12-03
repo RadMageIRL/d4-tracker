@@ -34,9 +34,9 @@
   "helltide": {
     "base": {
       "cycle": ["fractured_peaks", "scosglen", "dry_steppes", "kehjistan", "hawezar"],
-      "pin": { "start": "2026-12-02T03:00:00Z", "position": 3 }
+      "pin": { "start": "2026-12-01T18:00:00Z", "position": 1 }
     },
-    "basis": "Predicted, not confirmed: Blizzard documents no order. The base-game Helltide moves one region along this cycle every hour. The order held in community tracker records of every recorded hour from 2026-04-29 to 2026-11-30 (over 2,000 hours, across two season starts). Season 16 (patch 3.3.0) moved its place in the cycle, so the cycle is pinned to a Season 16 Helltide a player reported from in game (Kehjistan, 2026-12-02 03:00 UTC). The Nahantu or Skovos Helltide's region is not predicted: no order for it is known.",
+    "basis": "Predicted, not confirmed: Blizzard documents no order. The base-game Helltide moves one region along this cycle every hour. The order held in community tracker records of every recorded hour from 2026-04-29 to 2026-11-30 (over 2,000 hours, across two season starts). Season 16 (patch 3.3.0) kept its place in the cycle: a Season 16 Helltide checked in game falls exactly where the cycle stood before, so the cycle runs on from the first Season 16 Helltide (2026-12-01 18:00 UTC) in its old place. Known miss: one player's forum report of a Kehjistan Helltide (2026-12-02 03:00 UTC), an hour the cycle gives to Fractured Peaks. The Nahantu or Skovos Helltide's region is not predicted: no order for it is known.",
     "sources": [
       {
         "kind": "community",
@@ -44,8 +44,12 @@
       },
       {
         "kind": "community",
-        "title": "A player's first-hand report from a base-game Helltide in Kehjistan, Blizzard forums, 2026-12-02 03:28 UTC",
+        "title": "A player's first-hand report from a base-game Helltide in Kehjistan, Blizzard forums, 2026-12-02 03:28 UTC; it does not fit the cycle (a known miss)",
         "url": "https://us.forums.blizzard.com/en/d4/t/273290/1"
+      },
+      {
+        "kind": "observation",
+        "title": "A Season 16 Helltide checked in game; it falls where the cycle stood before Season 16"
       }
     ]
   },
