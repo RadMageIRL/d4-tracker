@@ -856,6 +856,15 @@ try {
     await sleep(200);
     const fit = await page.eval('[document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]');
     check('a narrow pop-out (400 x 300) stacks rows without scrolling', fit[0] <= fit[1] && fit[2] <= fit[3], JSON.stringify(fit));
+    // Wider fonts (Linux's fallbacks, imitated here by Verdana where it is installed) must fit too:
+    // a Helltide row's label never wraps, so the pop-out never scrolls.
+    const wide = await page.eval(`(() => { const s = document.createElement('style'); s.id = 'wide-font';
+      s.textContent = ':root, body, .big, .track-big { font-family: Verdana, "DejaVu Sans", sans-serif !important; }'; document.head.append(s);
+      const r = [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth,
+        ...[...document.querySelectorAll('.event[data-kind="helltide"] .track-label')].map((l) => Math.round(l.getBoundingClientRect().height))];
+      s.remove(); return r; })()`);
+    check('a narrow pop-out still fits with a wide font: no scrolling, each Helltide label on one line', wide[0] <= wide[1] && wide[2] <= wide[3]
+      && wide.length === 6 && wide.slice(4).every((hgt) => hgt <= 18), JSON.stringify(wide));
     if (shots) await page.screenshot(join(shots, 'popout-narrow.png'));
   }
 

@@ -59,7 +59,7 @@ a redesigned Sanctuary Event Radar, and the World Boss and base-game Helltide pr
   the decorative route lines and the long introduction.
 - Coming up keeps long labels readable: the time wraps at its "·" instead of squeezing the label,
   and on a phone it sits on its own line under the label. In compact view and the pop-out the two
-  Helltide countdowns line up.
+  Helltide countdowns line up, and in a narrow pop-out each Helltide row stays on one line.
 - Unchanged: the World Boss and Legion schedules and their Confirmed start times, the Legion site
   groups and the expansion Legion order, stars, done marks, Latest news and the season panel.
   Preferences and sightings saved by earlier versions load as they are.

@@ -785,12 +785,14 @@ footer a { color: var(--text-dim); }
   :root.compact .event .big { grid-area: big; font-size: 26px; }
   :root.compact .event .big-label { grid-area: label; margin: 0; font-size: 12px; }
   :root.compact .event .progress { grid-area: bar; }
-  /* Season 16's two Helltides: side by side under the card's head, label and countdown on one line. */
-  :root.compact .event > .tracks { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 2px 14px; }
-  :root.compact .event > .tracks > .track { grid-column: auto; grid-template-columns: auto 1fr; }
+  /* Season 16's two Helltides: side by side under the card's head, label and countdown on one line.
+     Wider fonts (Linux) must fit too: slim gaps, and a label that still does not fit is shortened,
+     never wrapped (a wrapped label made a 400 x 300 pop-out scroll). */
+  :root.compact .event > .tracks { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+  :root.compact .event > .tracks > .track { grid-column: auto; grid-template-columns: auto 1fr; column-gap: 6px; }
   :root.compact .event .track .progress { grid-area: auto; grid-column: 1 / -1; }
-  :root.compact .track-label { text-transform: none; letter-spacing: 0; }
-  :root.compact .track-big { font-size: 18px; }
+  :root.compact .track-label { text-transform: none; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  :root.compact .track-big { font-size: 17px; }
   :root.compact .event-head h2 { font-size: 15px; }
   :root.compact .topbar { flex-wrap: nowrap; }
   :root.compact .clock { order: 0; flex: 0 1 auto; margin-left: auto; display: block; text-align: right; }
