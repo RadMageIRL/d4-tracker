@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchChrome } from './lib/cdp.mjs';
+import { previewCheck } from './streamer-preview.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 if (!existsSync(join(root, 'index.html'))) {
@@ -1077,6 +1078,14 @@ try {
     const wbFile = await cal.eval(lastFile);
     check('Season 16: a World Boss calendar file names each spawn\'s predicted boss', /DTSTART:20261203T030000Z[\s\S]*?DESCRIPTION:Predicted: Azmodan/.test(wbFile?.text ?? ''), (wbFile?.text ?? '').slice(0, 500));
     await cal.close();
+  }
+
+  // Streamer Mode: a preview taller than its box, with scroll bars that take width and ones that do not.
+  for (const [width, height, mobile] of [[1280, 900, false], [390, 560, false], [390, 560, true]]) {
+    const page = await open('2026-12-20T18:07:31Z', { timezone: 'America/Chicago', width, height, mobile });
+    const fault = await previewCheck(page, { many: 'all-events,next-events,helltide,helltide-expansion,world-boss,legion', few: 'world-boss', bars: !mobile }).then(() => '', (e) => e.message);
+    check(`Streamer Mode at ${width} x ${height}${mobile ? ' on a phone' : ''}: a tall preview scrolls up and down and never sideways`, fault === '' && page.problems.length === 0, `${fault} ${JSON.stringify(page.problems)}`);
+    await page.close();
   }
 
   // 6. Opened straight from disk (file://), with no web server.

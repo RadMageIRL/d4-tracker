@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.9.1 (2027-01-01)
+
+- Streamer Mode: a live preview taller than its box got a scroll bar at the bottom as well as the one
+  at the side, and could be moved 15 pixels sideways. It now takes the room that is really left and
+  only scrolls up and down. Going from a tall overlay to a short one shows the short one as large as
+  it fits.
+- Only the preview in the dialog changed. Overlays, their sizes and their addresses are as in
+  v0.9.0, and so are the timers, predictions, data files and settings.
+
 ## v0.9.0 (2027-01-01)
 
 Streamer Mode: overlays of these timers for OBS.
