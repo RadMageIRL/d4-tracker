@@ -100,6 +100,10 @@ button, input, select { font: inherit; color: inherit; }
 .brand .tag { color: var(--text-faint); font-size: 12px; white-space: nowrap; }
 .brand .tag a { color: var(--text-dim); text-decoration: none; }
 .brand .tag a:hover { text-decoration: underline; }
+/* Streamer Mode, beside the title where the line has room for it; the footer has it at every width. */
+.brand .tag button.link { text-decoration: none; }
+.brand .tag button.link:hover { text-decoration: underline; }
+@media (max-width: 899px) { .streamer-entry { display: none; } }
 
 .clock {
   margin-left: auto;

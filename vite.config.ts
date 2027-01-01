@@ -4,14 +4,15 @@ import { defineConfig } from 'vitest/config';
 // One self-contained file: the build puts the script and the styles inside index.html. Browsers
 // refuse to load a separate module script from a file:// page, so this is what lets the page run
 // by double-clicking dist/index.html, with no web server. The same file works on any host and at
-// any base path.
+// any base path. overlay.html, the page Streamer Mode's addresses open in OBS, is built the same way in
+// a run of its own (--mode overlay): one page per run keeps each file complete in itself.
 function singleFile(): Plugin {
   return {
     name: 'd4-tracker-single-file',
     apply: 'build',
     enforce: 'post',
     generateBundle(_options, bundle) {
-      const html = Object.values(bundle).find((f) => f.type === 'asset' && f.fileName === 'index.html');
+      const html = Object.values(bundle).find((f) => f.type === 'asset' && f.fileName.endsWith('.html'));
       if (!html || html.type !== 'asset') return;
       let page = String(html.source);
       for (const [name, file] of Object.entries(bundle)) {
@@ -48,13 +49,15 @@ const NEWS_PROXY = {
   '/news.json': { target: 'https://news.blizzard.com', changeOrigin: true, rewrite: () => '/en-us/api/feed/diablo-4' },
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [singleFile()],
   server: { proxy: NEWS_PROXY },
   preview: { proxy: NEWS_PROXY },
   build: {
     outDir: 'dist',
+    emptyOutDir: mode !== 'overlay',
+    rollupOptions: { input: mode === 'overlay' ? 'overlay.html' : 'index.html' },
     cssCodeSplit: false,
     modulePreload: { polyfill: false },
     sourcemap: false,
@@ -63,4 +66,4 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     environment: 'node',
   },
-});
+}));

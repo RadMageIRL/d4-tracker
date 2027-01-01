@@ -1,12 +1,8 @@
 // Entry point: wires the data sources, the engine and the views, and runs the one-second tick.
 
 import './styles.css';
-import { IntelligenceDetailsSource } from './adapters/intelligence';
-import { LocalScheduleSource } from './adapters/local-schedule';
-import type { ScheduleSource } from './adapters/types';
 import {
-  bossNames, DETAIL_REASONS, eventDefinitions, EVENTS, knownPlaces, LOCATIONS, MAP_DATA, REGISTERED_RULES, resetBoundaries,
-  HELLTIDE_CYCLES, LEGION_EXPANSION, LEGION_GROUPS, ROTATIONS, SEASONS, SHARED_SIGHTINGS, WORLD_BOSS_ROTATION,
+  bossNames, EVENTS, knownPlaces, LOCATIONS, MAP_DATA, HELLTIDE_CYCLES, LEGION_EXPANSION, ROTATIONS, SEASONS, SHARED_SIGHTINGS,
 } from './data';
 import { chestSpots, chestState, type SharedSpot } from './engine/chests';
 import { detectResume, estimateClock, SAMPLE_GAP_MS, type ClockEstimate, type ClockSample } from './engine/clock';
@@ -27,6 +23,9 @@ import { anchorEvidence, anchorProgress } from './engine/verification';
 import { loadNews, saveNews } from './store/news';
 import { loadObservations, saveObservations } from './store/observations';
 import { DONE_KINDS, loadPrefs, PREFIX, savePrefs, type ComingUpChoice, type DoneKind, type Prefs, type ReminderKey } from './store/prefs';
+import { StreamerDialog } from './streamer/shared';
+import { streamerSource } from './streamer/source';
+import { createDetailsSource, RADAR_GRACE_MS, scheduleSource, SHARED_IDS } from './tracker';
 import { EventCard, type OrderNote, type ViewContext } from './ui/cards';
 import { byId, h, setText } from './ui/dom';
 import { PULSE_BEFORE_MS, SanctuaryMap, type ChestView, type StripPart, type StripRow } from './ui/map';
@@ -39,27 +38,7 @@ import { playChime, primeOnGesture } from './ui/sound';
 import { NextStrip } from './ui/strip';
 import { Timeline, type TimelineItem } from './ui/timeline';
 
-const scheduleSource: ScheduleSource = new LocalScheduleSource(eventDefinitions());
-const SHARED_IDS = new Set(SHARED_SIGHTINGS.map((o) => o.id));
-const WORLD_BOSS = eventDefinitions().find((d) => d.kind === 'worldBoss');
-const detailsSource = new IntelligenceDetailsSource({
-  reasons: DETAIL_REASONS,
-  sightings: () => everySighting(),
-  segments: (kind) => segmentsOf(kind),
-  trackSegments: (kind, track) => scheduleSource.definitions(nowMs()).find((d) => d.kind === kind)?.tracks?.find((t) => t.id === track)?.segments,
-  registered: REGISTERED_RULES,
-  boundaries: resetBoundaries(),
-  regions: LOCATIONS.regions,
-  arenas: LOCATIONS.worldBossArenas.map((a) => ({ name: a.name, region: a.region })),
-  bosses: bossNames(),
-  sites: LOCATIONS.legionSites.map((s) => ({ name: s.name, region: s.region })),
-  isShared: (o) => SHARED_IDS.has(o.id),
-  ...(WORLD_BOSS_ROTATION ? { rotation: WORLD_BOSS_ROTATION } : {}),
-  helltideCycles: HELLTIDE_CYCLES,
-  ...(LEGION_GROUPS ? { legionGroups: LEGION_GROUPS } : {}),
-  ...(LEGION_EXPANSION ? { legionExpansion: LEGION_EXPANSION } : {}),
-  ...(WORLD_BOSS?.extra ? { extra: { every: WORLD_BOSS.extra.every, has: (startMs: number) => hasExtraSpawn(WORLD_BOSS, startMs), confidence: WORLD_BOSS.extra.claim.confidence === 'confirmed' ? 'confirmed' as const : 'inferred' as const } } : {}),
-});
+const detailsSource = createDetailsSource(() => everySighting(), () => nowMs());
 
 let prefs: Prefs = loadPrefs();
 let sightings = loadObservations();
@@ -214,9 +193,6 @@ const SHARED_CHESTS: SharedSpot[] = LOCATIONS.helltideChests.map((c) => ({
   ...(c.position ? { position: c.position } : {}),
 }));
 const chestTypeName = (id: string) => LOCATIONS.chestTypes.find((c) => c.id === id)?.name ?? id;
-
-/** How long a spawn's marker stays after it starts, while the fight or event is under way. */
-const RADAR_GRACE_MS = { worldBoss: 10 * 60000, legion: 5 * 60000 };
 
 /**
  * What the event radar lights now: the same sightings and trusted orders the cards use. `leads`
@@ -622,6 +598,13 @@ byId('popout-open').addEventListener('click', () => {
 });
 // Share always passes the canonical address, wherever the page was opened: the device's share sheet
 // when there is one; otherwise, or if it fails, the link is copied. Closing the sheet does nothing.
+// Streamer Mode: overlays for OBS. Nothing is built until it is first opened.
+let streamer: { open(opener: HTMLElement): void } | null = null;
+document.addEventListener('click', (ev) => {
+  const b = ev.target instanceof Element ? ev.target.closest<HTMLElement>('[data-streamer]') : null;
+  if (b) (streamer ??= StreamerDialog.create({ source: streamerSource(nowMs), now: nowMs })).open(b);
+});
+
 byId('share').addEventListener('click', async () => {
   const url = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? 'https://radmagelabs.com/d4/';
   const data = { title: document.querySelector<HTMLMetaElement>('meta[property="og:title"]')?.content ?? document.title, url };

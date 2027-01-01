@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.9.0 (2027-01-01)
+
+Streamer Mode: overlays of these timers for OBS.
+
+- **Streamer Mode**, beside the version at the top and at the bottom of the page, opens a dialog where
+  you pick timers and a look, watch the overlay live, and copy its address for an OBS browser
+  source. It offers the base-game Helltide, the Nahantu or Skovos Helltide, the World Boss and the
+  Legion one by one, and lists of what is on and what comes next.
+- Three layouts, a transparent, see-through or solid background, text size, colors, a shadow or
+  outline, and names, places, icons and a heading to turn on or off. The dialog also says what size
+  the browser source should have.
+- Everything is in the address: no account, and nothing is saved. Each source can have its own, and
+  the README lists every setting. Addresses of this version will keep working.
+- The overlay answers from the same schedule and predictions as the cards, and says how sure they
+  are: a region or boss reads Predicted or Seen in game, and the Nahantu or Skovos start times read
+  Inferred. Sightings you log stay in your browser and are not in an overlay.
+- It keeps counting when the connection drops, and picks up a new version of the tracker by itself.
+- A small radmagelabs.com line is on by default and can be turned off.
+- The build makes a second file, `overlay.html`, beside `index.html`. The data files, their format
+  and their addresses are unchanged, and so are the timers, the page's layout and your settings.
+
 ## v0.8.3 (2026-12-31)
 
 The Nahantu or Skovos Helltide runs every hour, not every other hour.

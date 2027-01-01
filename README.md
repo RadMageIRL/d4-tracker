@@ -3,8 +3,8 @@
 Helltide, World Boss and Legion countdowns for Diablo IV, in your own time zone, sized for a second
 monitor. It is one static page: no account, no backend, no ads, no tracking, and it makes no
 requests to any other site (its Content-Security-Policy blocks them). The one thing it fetches is
-Latest news, and only once you open it, from its own address. Every timer is calculated in your
-browser from rules kept in this repository; it does not depend on any other tracker.
+Latest news, and only once you open it, from its own address. [Streamer Mode](#streamer-mode) makes
+overlays of its timers for OBS. Every timer is calculated in your browser from rules kept in this repository; it does not depend on any other tracker.
 
 Live at https://radmagelabs.com/d4/
 
@@ -87,6 +87,87 @@ Live at https://radmagelabs.com/d4/
   (both Helltides included). A star or a done mark set in one window shows in the other.
 - **Settings.** Show or hide each panel, dark (default) or light, 12- or 24-hour clock, your time
   zone or UTC. Saved in this browser only.
+
+## Streamer Mode
+
+Overlays for OBS, or any other program with a browser source: either Helltide, the World Boss, the
+Legion, or a list of what is on and what comes next. Open **Streamer Mode** beside the version at
+the top of the page (on a narrow screen, at the bottom), pick timers and a look, watch the live
+preview, and copy the address. Everything is in that address. There is no account and nothing to
+install, nothing is saved, and every browser source can have its own.
+
+### Add it to OBS
+
+1. In Streamer Mode, press **Copy OBS URL**, and note the recommended width and height shown under
+   the preview.
+2. In OBS, under **Sources**, choose **+** and then **Browser**.
+3. Paste the address into **URL**, and enter the **Width** and **Height**.
+4. Leave **Custom CSS** as OBS fills it in, and confirm.
+5. For another set of timers, add another browser source with its own address.
+
+The overlay is transparent unless you choose a background, updates by itself, and keeps counting
+if the connection drops. It starts again correctly when OBS does, and it works with "Shutdown
+source when not visible" and "Refresh browser source when scene becomes active" on or off.
+
+### Examples
+
+- Both Helltides and the World Boss:  
+  <https://radmagelabs.com/d4/overlay.html?v=1&events=helltide,helltide-expansion,world-boss>
+- Everything as a thin strip, on a dark background:  
+  <https://radmagelabs.com/d4/overlay.html?v=1&events=all-events&layout=compact&bg=semi&rows=4>
+- Only the next World Boss, large, without places or bosses:  
+  <https://radmagelabs.com/d4/overlay.html?v=1&events=world-boss&font=36&details=0>
+
+### The address
+
+The dialog writes it for you. By hand, anything left out has its default, a value that isn't
+allowed falls back to it, and unknown timers are left out. Version 1 addresses keep working: timer
+ids are never renamed and these defaults never change.
+
+| Setting | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `v` | `1` | `1` | Version of the address format |
+| `events` | timer ids with commas between them, up to 24 | a few to start with | Which timers, in this order |
+| `layout` | `vertical`, `horizontal`, `compact` | `vertical` | How the timers are arranged |
+| `bg` | `transparent`, `semi`, `solid` | `transparent` | Background behind the timers |
+| `bgcolor` | 3 or 6 hex digits, without # | `0b0d12` | Background color for semi and solid |
+| `opacity` | 0 to 100 | `60` | How solid the semi background is, in percent |
+| `font` | 10 to 72 | `20` | Text size in pixels |
+| `color` | 3 or 6 hex digits, without # | `ffffff` | Text color |
+| `accent` | 3 or 6 hex digits, without # | the tracker's | Color of running timers, icons and the heading |
+| `gap` | 0 to 60 | `8` | Space between timers in pixels |
+| `pad` | 0 to 60 | `8` | Space around the timers in pixels |
+| `labels` | `1`, `0` | `1` | Timer names |
+| `details` | `1`, `0` | `1` | The second line: the place, the weather and the like |
+| `icons` | `1`, `0` | `1` | Icons |
+| `heading` | `1`, `0` | `0` | The tracker's name on top |
+| `fx` | `shadow`, `outline`, `none` | `shadow` | Shadow or outline that keeps text readable over a game |
+| `rows` | 1 to 10 | `3` | How many entries each list shows |
+| `brand` | `1`, `0` | `1` | The small radmagelabs.com line |
+
+The timers, by id:
+
+- **Events:** `helltide` (base game), `helltide-expansion` (Nahantu or Skovos), `world-boss`,
+  `legion`
+- **Lists:** `all-events` (what is on, then what is next), `next-events`, `next-helltide`,
+  `next-world-boss`, `next-legion`
+
+To find an id, tick the timer in the dialog and look at the address.
+
+### Good to know
+
+- A predicted region or boss says Predicted first, one seen in game says so, and the Nahantu or
+  Skovos Helltide's start time says Inferred, as on the page.
+- A World Boss or a Legion that has just started shows Now for as long as the radar marks it (10
+  and 5 minutes), since the tracker cannot see when it ends.
+- Sightings you log are kept in that browser, so an overlay does not know them. It has the shared
+  sightings and the predictions, and so has the preview.
+- The overlay corrects a wrong computer clock the way the page does.
+- A small radmagelabs.com line is shown by default. Turn off **Show RadMage Labs branding**
+  (`brand=0`) and it is gone, with no space left in its place.
+- An overlay stores nothing and contacts only the site it came from: it loads its files, then asks
+  for its own address every six hours to see whether there is a newer version, and to check the
+  clock. It is kept out of search results.
 
 ## How sure each piece is
 
@@ -268,8 +349,10 @@ To report a problem or suggest something, open an issue on [GitHub Issues](https
 
 ## Running it without a web server
 
-`npm run build` puts everything into one file, `dist/index.html`. Open it straight from disk and it
-runs; copy that one file anywhere and it still runs. Only the clock check needs a web server.
+`npm run build` puts the whole page into one file, `dist/index.html`, and the overlay of Streamer Mode
+into a second, `dist/overlay.html`. Open the page straight from disk and it runs; copy that one file
+anywhere and it still runs, and with the second beside it Streamer Mode works too. Only the clock check
+needs a web server.
 
 ## Development
 
@@ -280,10 +363,13 @@ npm install
 npm run dev        # local server with reload, http://localhost:5173/ (passes news.json through)
 npm test           # unit tests and the data checks (vitest)
 npm run typecheck
-npm run build      # type check, then dist/index.html
+npm run build      # type check, then dist/index.html and dist/overlay.html
 npm run smoke      # browser checks on dist/ in headless Chrome (run the build first)
 npm run preview    # serve dist/ locally (or just open dist/index.html)
 ```
+
+`npm test` also covers Streamer Mode: the address format, that every timer id stays, that an overlay
+and a freshly opened one always agree, and this README's examples and settings table.
 
 `npm run smoke` needs Chrome or Edge (or `CHROME_PATH`). It serves the build under a project path
 with a shifted clock and checks: both Helltides' changeovers at :00 and :30 with no waiting
@@ -308,6 +394,9 @@ src/data/      the data's types and checks (a bad edit fails the build) and load
 src/engine/    schedules, event state, seasons, clock check, reminders, sightings analysis, the
                World Boss rotation, order predictions, chest spots, title, news list reading
 src/adapters/  where data comes from: local schedules; details from sightings and predictions
+src/tracker.ts the schedule and details the page and the overlay both answer from
+src/streamer/  Streamer Mode: its timers (source.ts), and the overlay and dialog files that every RadMage
+               Labs tracker carries its own copy of (streamer-core.js, streamer-dialog.js)
 src/ui/        cards, timeline, season panel, map, sightings, settings, notifications, news bar
 src/store/     preferences, sightings and the latest headlines in localStorage (key prefix d4-tracker:v1:)
 tests/         unit tests, fixtures and the browser smoke test
@@ -337,13 +426,13 @@ on their announced Pacific day, and no data file may link to a competing tracker
 
 ## Deploying
 
-`dist/index.html` is the whole site and works at any address; its canonical address is
-https://radmagelabs.com/d4/. `.github/workflows/pages.yml`
-builds, tests and deploys it to GitHub Pages when run by hand from the Actions tab (it does not run
-on push); the repository's Pages source must be set to "GitHub Actions".
+`dist/index.html` and `dist/overlay.html` are the whole site and work at any address; the canonical
+address is https://radmagelabs.com/d4/. `.github/workflows/pages.yml` builds, tests and deploys them to
+GitHub Pages when run by hand from the Actions tab (it does not run on push); the repository's Pages
+source must be set to "GitHub Actions".
 
 GitHub Pages serves it at https://radmageirl.github.io/d4-tracker/, and https://radmagelabs.com/d4/
-serves the same file through the RadMage Labs site. Browsers keep settings and sightings per
+serves the same files through the RadMage Labs site. Browsers keep settings and sightings per
 address, so each address has its own.
 
 Latest news reads `news.json` next to the page. Blizzard's Diablo IV news list

@@ -266,7 +266,7 @@ describe('independence', () => {
   const sites = String.raw`helltides\.com|d4guides|diablo4\.life|d4planner|d4armory|maxroll|mapgenie|wowhead|fextralife|vaultalts|ggseason|timesaver|raigulus`;
   const named = new RegExp(sites, 'i');
   const linked = new RegExp(String.raw`https?://[^"\s]*(${sites})`, 'i');
-  const files = import.meta.glob(['../src/**/*.ts', '../data/*.json', '../index.html'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+  const files = import.meta.glob(['../src/**/*.{ts,js}', '../data/*.json', '../*.html'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
   it('scans the app, its data and its page', () => {
     expect(Object.keys(files).length).toBeGreaterThan(25);
@@ -289,7 +289,8 @@ describe('independence', () => {
 
   it('requests nothing from another origin in code: every fetch goes to the page itself', () => {
     const fetches = Object.entries(files).flatMap(([path, text]) => [...text.matchAll(/fetch\(([^,)]*)/g)].map((m) => `${path}: ${m[1]}`));
-    expect(fetches).toEqual(['../src/main.ts: NEWS_PATH', '../src/main.ts: url']);
+    // streamer-core.js asks for the overlay's own address (the time, and whether a new version is out).
+    expect(fetches).toEqual(['../src/main.ts: NEWS_PATH', '../src/main.ts: url', '../src/streamer/streamer-core.js: url']);
     // Latest news asks the page's own address (radmagelabs.com passes it through to Blizzard).
     expect(NEWS_PATH).toMatch(/^[a-z]+\.json$/);
   });

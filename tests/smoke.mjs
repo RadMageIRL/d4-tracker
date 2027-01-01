@@ -196,8 +196,9 @@ try {
     const link = await page.eval(`[...document.querySelectorAll('footer a')].map(a => a.href)`);
     check('footer links to radmagelabs.com', link.includes('https://radmagelabs.com/'), JSON.stringify(link));
     const footerLinks = await page.eval(`[...document.querySelectorAll('footer .footer-links a, footer .footer-links button')].map(e => [e.textContent, e.getAttribute('href'), e.target || null, e.rel || null])`);
-    check('the footer has Source on GitHub, Share, Feedback (GitHub Issues) and Buy me a coffee, the links in a new tab', JSON.stringify(footerLinks) === JSON.stringify([
+    check('the footer has Source on GitHub, Streamer Mode, Share, Feedback (GitHub Issues) and Buy me a coffee, the links in a new tab', JSON.stringify(footerLinks) === JSON.stringify([
       ['Source on GitHub', 'https://github.com/RadMageIRL/d4-tracker', '_blank', 'noopener'],
+      ['Streamer Mode', null, null, null],
       ['Share', null, null, null],
       ['Feedback', 'https://github.com/RadMageIRL/d4-tracker/issues', '_blank', 'noopener'],
       ['Buy me a coffee', 'https://buymeacoffee.com/radmageirl', '_blank', 'noopener']]), JSON.stringify(footerLinks));
@@ -982,7 +983,7 @@ try {
     check('the description fits a search result (140 to 160 characters) and says free and ad-free', head.description.length >= 140
       && head.description.length <= 160 && ['Diablo 4', 'free', 'ad-free', 'timers'].every((w) => head.description.includes(w)), `${head.description.length}: ${head.description}`);
     const tag = await page.eval(`document.querySelector('.brand .tag').textContent`);
-    check('the header reads the package version, a spaced dot, then RadMage Labs', tag === `v${VERSION} · RadMage Labs`, JSON.stringify(tag));
+    check('the header reads the package version, a spaced dot, RadMage Labs, then Streamer Mode', tag === `v${VERSION} · RadMage Labs · Streamer Mode`, JSON.stringify(tag));
     check('the link preview has a title, a 1200 x 630 https image with alt text, and a large Twitter/X card',
       head.ogType === 'website' && !!head.ogTitle && /^https:\/\/radmagelabs\.com\/assets\/og\/[\w-]+\.png$/.test(head.ogImage ?? '')
       && head.ogImageW === '1200' && head.ogImageH === '630' && (head.ogImageAlt ?? '').length > 20 && head.twitterCard === 'summary_large_image', JSON.stringify(head));
@@ -1106,7 +1107,7 @@ try {
     const overflow = await page.eval('document.documentElement.scrollWidth - innerWidth');
     check('no horizontal scroll at 390 px', overflow <= 0, `overflow ${overflow}px`);
     const footer = await page.eval(`[...document.querySelectorAll('.footer-links a, .footer-links button')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent, Math.round(r.height), Math.round(r.left), Math.round(r.right)]; })`);
-    check('on a phone the footer\'s project links fit the width and are at least 24 px tall', footer.length === 4
+    check('on a phone the footer\'s project links fit the width and are at least 24 px tall', footer.length === 5
       && footer.every(([, height, left, right]) => height >= 24 && left >= 0 && right <= 390), JSON.stringify(footer));
     const vb = await page.eval("document.querySelector('.map-svg').getAttribute('viewBox')");
     check('phone radar uses the scalable overview', vb === '0 0 760 476', vb);
