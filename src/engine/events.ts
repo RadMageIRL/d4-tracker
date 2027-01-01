@@ -167,9 +167,8 @@ export function eventStatus(
 
 /**
  * The next change of any track: a running Helltide's end, or with none running on that track, its
- * next start (a track without a gap ends as its next one starts; the Nahantu or Skovos Helltide,
- * every other hour, ends with none after it). An event without tracks: its next start. Null when
- * nothing comes.
+ * next start (each Season 16 Helltide ends 5 minutes before its next one starts). An event without
+ * tracks: its next start. Null when nothing comes.
  */
 export function nextChange(st: EventStatus): { track: TrackId; startMs: number; msTo: number } | null {
   if (!st.tracks) return st.next && st.msToNext !== null ? { track: 'base', startMs: st.next.startMs, msTo: st.msToNext } : null;

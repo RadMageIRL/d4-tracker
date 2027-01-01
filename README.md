@@ -8,13 +8,13 @@ browser from rules kept in this repository; it does not depend on any other trac
 
 Live at https://radmagelabs.com/d4/
 
-![Diablo IV Tracker v0.8.2 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; the Helltide card with a row for each Season 16 Helltide, the base-game one with 33:46 left, ending at 8:55 PM, its region Dry Steppes predicted, and the Nahantu or Skovos one with 3:46 left, ending at 8:25 PM; the World Boss in 3:08:46, Ashava predicted, the last spawn 21 minutes ago with a Mark done link; the next Legion in 13:46 with its six candidate sites folded; the World Boss and Legion cards marked Interval and Start time: Confirmed and the Helltide card Inferred (for its Nahantu or Skovos row), each Checked today; the Sanctuary Event Radar with its status strip for both Helltides, the World Boss and the Legion, Dry Steppes outlined as the predicted base-game Helltide and Nahantu and Skovos dotted as one of these for the other Helltide; six hours of Coming up with both Helltides named, the Nahantu or Skovos one every other hour; the sightings log with the shared start-time checks; the Season 16 panel, Season of Tyrael's Gambit, 1 day in; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
+![Diablo IV Tracker v0.8.3 at 8:21 PM UTC on a first visit: the Latest news bar from Blizzard News, closed, above the cards; the Helltide card with a row for each Season 16 Helltide, the base-game one with 33:47 left, ending at 8:55 PM, its region Kehjistan predicted, and the Nahantu or Skovos one with 3:47 left, ending at 8:25 PM; the World Boss in 8:47, Wandering Death predicted, and the next Legion in 3:47 with its six candidate sites folded, both with a line to check the in-game map and a Mark done link for the last one; the World Boss and Legion cards marked Interval and Start time: Confirmed and the Helltide card Inferred (for its Nahantu or Skovos row), each Checked today; the Sanctuary Event Radar with its status strip for both Helltides, the World Boss and the Legion, Kehjistan outlined as the predicted base-game Helltide and Nahantu and Skovos dotted as one of these for the other Helltide; six hours of Coming up with both Helltides named, each every hour; the sightings log with the shared start-time checks; the Season 16 panel, Season of Tyrael's Gambit, 30 days in; and the footer, ending with Source on GitHub, Share, Feedback and Buy me a coffee](screenshots/dashboard.png)
 
 ## What it shows
 
 - **Helltide.** Season 16 has two Helltides, and the card has a row for each: the base-game
   Helltide, on the hour for 55 minutes, every hour, and the Nahantu or Skovos Helltide, from :30
-  for 55 minutes, every other hour (17:30, 19:30, 21:30 UTC and so on). Each row has its own
+  for 55 minutes, every hour too. Each row has its own
   countdown and progress bar, with the end time while it runs or the next start (dimmed) while it
   does not, and the base-game row shows its predicted region. The card breathes while a Helltide is
   on. Mark the region a Helltide is in and the card and the radar show it as seen until that
@@ -101,7 +101,7 @@ Every piece of data carries one of three labels, shown as badges on the page:
 | Event | Interval | Where the cycle starts |
 | --- | --- | --- |
 | Helltide (base game) | every hour, active 55 minutes, then a 5-minute gap (Confirmed, patch 1.3.0; Season 16's 3.3.0 notes moved only the starts, and an in-game check agrees) | on the hour, UTC (Confirmed, patches 1.3.0 and 3.3.0) |
-| Helltide (Nahantu or Skovos) | every other hour, active 55 minutes, from Season 16 (Inferred, see below) | at :30 past the hour, UTC (Confirmed, patch 3.3.0); which half hours (17:30, 19:30, ...) Inferred |
+| Helltide (Nahantu or Skovos) | every hour, active 55 minutes, then a 5-minute gap, from Season 16 (Inferred, see below) | at :30 past the hour, UTC (Inferred: patch 3.3.0 and in-game checks) |
 | World Boss | every 3.5 hours (Confirmed, patch 1.2.0) | Unix time mod 12600 = 10800, e.g. 04:00, 07:30, 11:00 UTC on 2026-10-24 (Confirmed, in-game checks) |
 | Legion | every 25 minutes (Confirmed, patch 1.2.0) | Unix time mod 1500 = 1200, e.g. 01:35, 02:00, 02:25 UTC (Confirmed, in-game checks) |
 
@@ -187,14 +187,13 @@ other on the half hour, and I checked both changeovers in game after the launch.
 not the length: the 3.3.0 notes change only when Helltides start, and in game a base-game Helltide
 still ends at :55, with the next on the hour, as Blizzard's 1.3.0 notes set it ("Helltide will be
 active 55 minutes of every hour"). The Nahantu or Skovos Helltide runs 55 minutes too: in game its
-timer ended it at :25, and none ran after it. Blizzard promises
-only the base-game one always ("a Helltide is always at least active in non-expansion zones", 3.3.0
-notes). The Nahantu or Skovos Helltide runs every other hour: before Season 16 it ran every other
-hour too, and in game I found one running from a :30 start and none in the hour after the next
-:30. So the tracker times it from 17:30 to 18:25, 19:30 to 20:25 UTC and so on, labeled Inferred
-(v0.8.0 timed it every hour, v0.8.1 for the whole hour). The tracker's schedules switch at the
-launch, as two schedules (tracks) of the one Helltide event; the base-game one keeps its 55 minutes
-across the launch.
+timer ended it at :25. It runs every hour, from every :30 to the next :25: Blizzard's Season 16 post
+says "there will always be a Helltide up in one of those two regions", and I checked it in game at
+the end of December 2026. On December 2 I had found none in game after some half hours, so v0.8.1
+and v0.8.2 timed it every other hour. I do not know why those checks came up empty, so it stays
+labeled Inferred. Which of the two regions it is in is not predicted. The tracker's schedules switch
+at the launch, as two schedules (tracks) of the one Helltide event; the base-game one keeps its 55
+minutes across the launch.
 
 ## What it does not know
 
@@ -202,17 +201,15 @@ across the launch.
   Legion; the game marks the site shortly before it starts: log it and the card shows it.
 - **Which arena the World Boss uses.** The in-game map shows it about an hour before the spawn.
 - **Which World Boss, for certain.** It is predicted, not known, and the model has known misses.
-- **Which region the base-game Helltide is in, for certain.** Predicted from one Season 16 report;
-  the in-game map shows it.
 - **Whether the Nahantu or Skovos Helltide is in Nahantu or in Skovos.** Not predicted; the in-game
   map shows it.
-- **When the Nahantu or Skovos Helltide runs, for certain.** Every other hour from 17:30 UTC, for
-  55 minutes, is Inferred from Blizzard's 3.3.0 wording, the rhythm before Season 16 and my in-game
-  checks; Blizzard has not said it in so many words. The base-game Helltide (every hour, on the
-  hour, 55 minutes) is Confirmed.
-- **The base-game region, for certain.** Predicted from a cycle that fitted over 2,000 hours before
-  Season 16 and my in-game checks since; one forum report did not fit it, and the game can change it
-  at any patch.
+- **When the Nahantu or Skovos Helltide runs, for certain.** Every hour from :30, for 55 minutes, is
+  Inferred from Blizzard's Season 16 post and my in-game checks at the end of December 2026; my
+  checks on December 2 did not all fit it. The base-game Helltide (every hour, on the hour, 55
+  minutes) is Confirmed.
+- **Which region the base-game Helltide is in, for certain.** Predicted from a cycle that
+  fitted over 2,000 hours before Season 16 and my in-game checks since; one forum report did not fit
+  it, and the game can change it at any patch.
 - **Which chests are active right now.** Chest spots are a fixed set in each Helltide zone and the
   active ones move during a Helltide, by players' reports from before Season 16. Only someone in
   that Helltide can say which are active; a region's panel keeps the spots you log and lets you
@@ -368,9 +365,9 @@ which are not shipped, are:
 | vitest | MIT | the unit tests |
 | typescript | Apache-2.0 | type checking |
 
-With their own dependencies that is 81 packages in `package-lock.json`: 44 MIT, 23 Apache-2.0
+With their own dependencies that is 86 packages in `package-lock.json`: 48 MIT, 23 Apache-2.0
 (TypeScript and its per-platform binaries, and two small helpers), 12 MPL-2.0 (lightningcss, the CSS
-minifier Vite uses, and its per-platform binaries), 1 ISC and 1 BSD-3-Clause. The browser tests drive
+minifier Vite uses, and its per-platform binaries), 1 ISC, 1 BSD-3-Clause and 1 0BSD. The browser tests drive
 an installed Chrome directly and add no packages.
 
 ## License

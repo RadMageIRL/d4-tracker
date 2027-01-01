@@ -95,7 +95,7 @@ function walk(pin: Pin, sightings: Sighted[], periodMs: number, n: number, fits:
 
 /**
  * A plain cycle of values, one step per occurrence, pinned the same way: a Helltide region, or null
- * where no Helltide of that kind runs (an expansion Helltide every other hour). Unlike the World
+ * where no Helltide of that kind runs (before Season 16, the expansion one every other hour). Unlike the World
  * Boss rotation it is not re-pinned by sightings: a mark corrects its own hour only.
  */
 export interface Cycle {

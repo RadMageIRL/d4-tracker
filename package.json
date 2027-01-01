@@ -1,6 +1,6 @@
 {
   "name": "d4-tracker",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "description": "A free, ad-free Diablo IV event tracker for a second monitor.",
   "license": "MIT",
@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "typescript": "7.0.2",
-    "vite": "8.3.4",
+    "vite": "8.3.8",
     "vitest": "5.0.4"
   }
 }

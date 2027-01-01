@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.8.3 (2026-12-31)
+
+The Nahantu or Skovos Helltide runs every hour, not every other hour.
+
+- It starts at every :30 and runs 55 minutes, to :25, so there is one in every hour. Blizzard's
+  Season 16 post says there will always be a Helltide up in Nahantu or Skovos, and I checked it in
+  game at the end of December. v0.8.1 and v0.8.2 timed it every other hour, because on December 2 I
+  found none in game after some half hours. Those checks do not fit this timer and I do not know
+  why, so it is still labeled Inferred. Its region is not predicted: Nahantu and Skovos stay shown
+  as one of these.
+- Coming up, reminders, calendar files, the radar and the tab title follow: a Nahantu or Skovos
+  start every hour. With the two Helltides half an hour apart, one is always running, so the
+  Helltide card always reads Active; each row still dims for its own 5-minute gap. If you exported
+  a calendar file before, export it again to get the added starts; the ones you have stay as they
+  are.
+- Checked dates are now December 31, 2026 for the event timers, the rotations and the seasons. Map
+  locations were not checked again and keep their date.
+- The full set of browser checks has now run in Firefox and in WebKit, the engine Safari uses, as well
+  as in Chrome.
+- Vite 8.3.8, for a security fix in the development server (the page itself was not affected), and
+  an unused source file is gone.
+- Unchanged: the base-game Helltide (timer and region cycle), the World Boss and the Legion, and the
+  dashboard and radar design. Settings and sightings load as they are.
+
 ## v0.8.2 (2026-12-02)
 
 Both Season 16 Helltides run 55 minutes, not the whole hour.

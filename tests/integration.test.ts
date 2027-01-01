@@ -35,18 +35,19 @@ describe('track names', () => {
 describe('Coming up with two Helltides', () => {
   const NOW = at('2026-12-02T19:10:00Z');
 
-  it('lists both tracks\' starts, in time order, each named and marked by its track (Nahantu or Skovos every other hour)', () => {
+  it('lists both tracks\' starts, in time order, each named and marked by its track, each every hour', () => {
     const items = timelineItems([status('helltide', NOW)], NOW, 3 * HOUR, 50);
     expect(items.map((i) => [new Date(i.startMs).toISOString().slice(11, 16), i.track, i.name])).toEqual([
       ['19:30', 'expansion', 'Nahantu or Skovos Helltide'],
       ['20:00', 'base', 'Base-game Helltide'],
+      ['20:30', 'expansion', 'Nahantu or Skovos Helltide'],
       ['21:00', 'base', 'Base-game Helltide'],
       ['21:30', 'expansion', 'Nahantu or Skovos Helltide'],
       ['22:00', 'base', 'Base-game Helltide'],
     ]);
     // Each runs 55 minutes (v0.8.2), so a calendar entry of one overlaps the other by 25 minutes.
     expect(items.map((i) => [i.track, (i.endMs - i.startMs) / MIN])).toEqual([
-      ['expansion', 55], ['base', 55], ['base', 55], ['expansion', 55], ['base', 55],
+      ['expansion', 55], ['base', 55], ['expansion', 55], ['base', 55], ['expansion', 55], ['base', 55],
     ]);
   });
 

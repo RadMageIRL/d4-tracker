@@ -180,7 +180,7 @@ function buildMap(): MapData {
     // data/locations.json (helltideRegions).
     helltideNote: `Can host a Helltide. ${r.release === 'base'
       ? 'In Season 16 (patch 3.3.0), base-game Helltides start on the hour and last 55 minutes.'
-      : 'Needs the expansion. In Season 16 (patch 3.3.0), a Helltide runs in Nahantu or Skovos from :30 past the hour, for 55 minutes, every other hour.'}`,
+      : 'Needs the expansion. In Season 16 (patch 3.3.0), a Helltide runs in Nahantu or Skovos from :30 past the hour, for 55 minutes, every hour.'}`,
     terrain: ({ fractured_peaks: 'snowbound highlands', scosglen: 'rainy coast and forest', dry_steppes: 'wind-carved grassland', kehjistan: 'desert and salt coast', hawezar: 'wetlands and swamp', nahantu: 'dense jungle', skovos: 'rocky island' } as Record<string, string>)[r.id] ?? 'Sanctuary',
   }));
   const markers: MapMarker[] = [

@@ -233,8 +233,8 @@ try {
 
   // 1b. Season 16 (patch 3.3.0, from 2026-12-01 17:30 UTC): two Helltides at once. The card is
   // "Helltide" with a row each: Base game (on the hour) and Nahantu or Skovos (on the half hour),
-  // each with its own countdown, end time and bar; the base row runs 55 minutes and is dimmed in its
-  // 5-minute gap, the Nahantu or Skovos row runs 55 minutes every other hour; no notice; a predicted region on
+  // each with its own countdown, end time and bar; each row runs 55 minutes of every hour and is dimmed
+  // in its 5-minute gap (v0.8.3: the Nahantu or Skovos one every hour too); no notice; a predicted region on
   // the base row only; a region marked in game lands on its own row only; compact keeps both rows;
   // the season panel shows Season 16.
   {
@@ -285,30 +285,29 @@ try {
     check('Season 16: the panel says Seasons 15 and 16 are confirmed by Blizzard', season.all.includes('Seasons 15 and 16 and the PTR are confirmed by Blizzard'), season.all.slice(-500));
     await page.close();
 
-    // v0.8.1: the Nahantu or Skovos Helltide runs every other hour; v0.8.2: for 55 minutes. At 20:25
-    // one ends with none after it: its row counts to the next, at 21:30; that one starts with no frame
-    // missing.
+    // v0.8.3: the Nahantu or Skovos Helltide runs every hour, for 55 minutes. At 20:25 one ends: its
+    // row counts 5 minutes to the next, at 20:30; each starts with no frame missing.
     const half = await open('2026-12-02T20:24:58Z', { timezone: 'UTC' });
     const halfBefore = await rows(half);
-    const turnX = await sample(half, 'expansion', '/^1:0[45]:/');
+    const turnX = await sample(half, 'expansion', '/^4:5/');
     const afterX = await rows(half);
-    check('Season 16: at 8:25 PM the Nahantu or Skovos Helltide ends (2 s before: ends 8:25 PM) with none after it: its row counts to the next, at 9:30 PM, dimmed',
+    check('Season 16: at 8:25 PM the Nahantu or Skovos Helltide ends (2 s before: ends 8:25 PM), then its row waits 5:00 for the next, at 8:30 PM, dimmed',
       /^0:0[12]$/.test(halfBefore.tracks[1]?.big) && /left · ends 8:25\s?PM/.test(halfBefore.tracks[1]?.sub)
-      && JSON.stringify(turnX.pills) === '["Active:rows"]' && /^1:0[45]:/.test(turnX.big) && /until it begins · 9:30\s?PM/.test(afterX.tracks[1]?.sub)
+      && JSON.stringify(turnX.pills) === '["Active:rows"]' && /^4:5/.test(turnX.big) && /until it begins · 8:30\s?PM/.test(afterX.tracks[1]?.sub)
       && /ends 8:55\s?PM/.test(afterX.tracks[0]?.sub) && JSON.stringify(await dimmed(half)) === '[false,true]',
       JSON.stringify({ halfBefore: halfBefore.tracks, turnX, after: afterX.tracks, dimmed: await dimmed(half) }));
     await half.close();
 
-    // v0.8.2: the base-game Helltide ends at :55 and waits 5 minutes for the next. At 8:55 PM no
-    // Nahantu or Skovos one runs either, so for those minutes the card has none active.
+    // v0.8.2: the base-game Helltide ends at :55 and waits 5 minutes for the next. v0.8.3: a Nahantu
+    // or Skovos one runs through every such gap, so the card stays Active.
     const end = await open('2026-12-02T20:54:58Z', { timezone: 'UTC' });
     const endBefore = await rows(end);
     const turnEnd = await sample(end, 'base', '/^4:5/');
     const endAfter = await rows(end);
-    check('Season 16: at 8:55 PM the base row ends (2 s before: ends 8:55 PM), then waits 5:00 for 9:00 PM, dimmed, and the card reads Next',
+    check('Season 16: at 8:55 PM the base row ends (2 s before: ends 8:55 PM), then waits 5:00 for 9:00 PM, dimmed; the Nahantu or Skovos one runs on to 9:25 PM and the card stays Active',
       /^0:0[12]$/.test(endBefore.tracks[0]?.big) && /left · ends 8:55\s?PM/.test(endBefore.tracks[0]?.sub) && endBefore.pill === 'Active'
-      && /^4:5/.test(turnEnd.big) && /until it begins · 9:00\s?PM/.test(endAfter.tracks[0]?.sub) && endAfter.pill === 'Next'
-      && /until it begins · 9:30\s?PM/.test(endAfter.tracks[1]?.sub) && JSON.stringify(await dimmed(end)) === '[true,true]',
+      && /^4:5/.test(turnEnd.big) && /until it begins · 9:00\s?PM/.test(endAfter.tracks[0]?.sub) && endAfter.pill === 'Active' && JSON.stringify(turnEnd.pills) === '["Active:rows"]'
+      && /left · ends 9:25\s?PM/.test(endAfter.tracks[1]?.sub) && JSON.stringify(await dimmed(end)) === '[true,false]',
       JSON.stringify({ endBefore, turnEnd, endAfter, dimmed: await dimmed(end) }));
     await end.close();
 
@@ -344,9 +343,9 @@ try {
 
 
   // 1c. Season 16 predictions on the cards, in Coming up and on the radar (v0.8.0). At 02:52 UTC on
-  // December 3: the base-game Helltide (02:00) is predicted in Scosglen from its cycle; the Nahantu
-  // or Skovos one is not running (every other hour: the next starts at 03:30, in one of the two, not
-  // predicted; checked on this page at 03:31); the 03:00 World Boss is a double spawn,
+  // December 3: the base-game Helltide (02:00) is predicted in Kehjistan from its cycle; the Nahantu
+  // or Skovos one (02:30, v0.8.3: every hour) runs in one of the two, not predicted (its 5-minute gap
+  // is checked on this page at 03:26, the next one at 03:31); the 03:00 World Boss is a double spawn,
   // Azmodan predicted; the 02:50 Legion is under way, its base-game site in group A (one of three
   // regions) and its expansion site predicted (Cosmic Archives).
   {
@@ -355,13 +354,12 @@ try {
     const trackRegion = (id) => page.eval(`(() => { const d = document.querySelector('.event[data-kind="helltide"] .track[data-track="${id}"] .track-facts dd'); return d && d.checkVisibility() ? d.textContent : ''; })()`);
     check('Season 16: the base-game row shows its predicted region, labeled predicted; the Nahantu or Skovos row none',
       (await trackRegion('base')) === 'Kehjistan · predicted' && (await trackRegion('expansion')) === '', `${await trackRegion('base')} / ${await trackRegion('expansion')}`);
-    // With no Nahantu or Skovos Helltide running (02:30 to 03:30), its row counts to the start, dimmed, its bar muted.
     const rowState = () => page.eval(`[...document.querySelectorAll('.event[data-kind="helltide"] .track')].map((t) => ({ id: t.dataset.track, waiting: t.classList.contains('waiting'),
       color: getComputedStyle(t.querySelector('.track-big')).color, bar: getComputedStyle(t.querySelector('.progress > span')).backgroundColor, sub: t.querySelector('.track-sub').textContent }))`);
-    const offHour = await rowState();
-    check('Season 16: an off-hour Nahantu or Skovos row counts to its start, dimmed with a muted bar; the running base-game row is not',
-      offHour[0]?.waiting === false && offHour[1]?.waiting === true && /until it begins · 3:30\sAM/.test(offHour[1]?.sub)
-      && offHour[1].color !== offHour[0].color && offHour[1].bar !== offHour[0].bar, JSON.stringify(offHour));
+    const bothOn = await rowState();
+    check('Season 16: at 02:52, an even UTC hour, the Nahantu or Skovos Helltide from 02:30 runs beside the base-game one, neither dimmed',
+      bothOn[0]?.waiting === false && bothOn[1]?.waiting === false && /left · ends 3:25\sAM/.test(bothOn[1]?.sub)
+      && bothOn[1].color === bothOn[0].color && bothOn[1].bar === bothOn[0].bar, JSON.stringify(bothOn));
     const htAbout = await page.eval(`document.querySelector('.event[data-kind="helltide"] details.about').textContent`);
     const htTrust = await page.eval(text('.event[data-kind="helltide"] .trust'));
     check('Season 16: the Helltide card explains its predicted region under About only, with its known miss',
@@ -393,23 +391,23 @@ try {
       'base:Base-game Helltide begins (Hawezar)', '-:World Boss spawns (two)', '-:Legion starts (also Skovos)', 'expansion:Nahantu or Skovos Helltide begins']), JSON.stringify(tl));
     await page.eval(`document.querySelector('.tl-picks [data-pick="helltide"]').click()`);
     const picked = await page.eval(`[...document.querySelectorAll('#timeline-panel li')].slice(0, 4).map(li => li.dataset.track + ':' + (li.querySelector('.tl-detail')?.textContent ?? ''))`);
-    check('Season 16: Helltide picked lists both tracks in time order (Nahantu or Skovos every other hour), the region on the base-game rows only',
-      JSON.stringify(picked) === JSON.stringify(['base:Hawezar', 'expansion:', 'base:Fractured Peaks', 'base:Scosglen']), JSON.stringify(picked));
+    check('Season 16: Helltide picked lists both tracks in time order, each every hour, the region on the base-game rows only',
+      JSON.stringify(picked) === JSON.stringify(['base:Hawezar', 'expansion:', 'base:Fractured Peaks', 'expansion:']), JSON.stringify(picked));
     await page.eval(`document.querySelector('.tl-picks [data-pick="all"]').click()`);
 
     // The radar's status strip: every event, its countdown and where it is.
     const strip = await stripText(page);
     check('Season 16: the radar strip has a row for each Helltide, the World Boss and the Legion', strip
-      === 'helltide/base: Kehjistan Predicted | helltide/expansion: Region not known yet | worldBoss: Azmodan Predicted · second boss in Nahantu or Skovos | legion: Cosmic Archives, Skovos Predicted · base-game site in Fractured Peaks, Scosglen or Kehjistan', strip);
+      === 'helltide/base: Kehjistan Predicted | helltide/expansion: Nahantu or Skovos | worldBoss: Azmodan Predicted · second boss in Nahantu or Skovos | legion: Cosmic Archives, Skovos Predicted · base-game site in Fractured Peaks, Scosglen or Kehjistan', strip);
     const counts = await page.eval(`[...document.querySelectorAll('.strip-row')].map(r => r.querySelector('.strip-count').textContent + ' ' + r.querySelector('.strip-when').textContent)`);
-    check('Season 16: each strip row counts down, with its end or start time (the base-game Helltide ends at :55)', /^[23]:\d\d left ends 2:55\sAM$/.test(counts[0]) && /^in 3[78]:\d\d begins 3:30\sAM$/.test(counts[1])
+    check('Season 16: each strip row counts down, with its end or start time (the Helltides end at :55 and :25)', /^[23]:\d\d left ends 2:55\sAM$/.test(counts[0]) && /^3[23]:\d\d left ends 3:25\sAM$/.test(counts[1])
       && /^in [78]:\d\d 3:00\sAM$/.test(counts[2]) && /^now 2:50\sAM$/.test(counts[3]), JSON.stringify(counts));
-    // The drawing: the base-game Helltide predicted (dashed); no Nahantu or Skovos Helltide runs until 03:30.
-    check('Season 16: the radar lights the predicted base-game region; with no Nahantu or Skovos Helltide running, neither is outlined',
-      (await litRegions(page)) === 'kehjistan:predicted', await litRegions(page));
+    // The drawing: the base-game Helltide predicted (dashed); the other in Nahantu or Skovos (dotted).
+    check('Season 16: the radar lights the predicted base-game region, and Nahantu and Skovos as one of these',
+      (await litRegions(page)) === 'kehjistan:predicted,nahantu:possible,skovos:possible', await litRegions(page));
     const rowsNow = await mapRows(page);
     check('Season 16: the drawing names the Legion\'s predicted site and possible regions, and the second boss\'s possible regions', rowsNow
-      === 'helltide:kehjistan:predicted,legion:fractured_peaks:possible,legion:kehjistan:possible,legion:scosglen:possible,legion:skovos:predicted:pulse,worldBoss:nahantu:possible,worldBoss:skovos:possible', rowsNow);
+      === 'helltide:kehjistan:predicted,helltide:nahantu:possible,helltide:skovos:possible,legion:fractured_peaks:possible,legion:kehjistan:possible,legion:scosglen:possible,legion:skovos:predicted:pulse,worldBoss:nahantu:possible,worldBoss:skovos:possible', rowsNow);
     const coast = await page.eval(`document.querySelectorAll('.region-lit[data-region="kehjistan"] use.coast').length`);
     check('Season 16: a lit region\'s outline follows its coast', coast === 1, String(coast));
     const keys = await page.eval(`[...document.querySelectorAll('.radar-basis .key')].map(k => k.textContent).join('|')`);
@@ -420,8 +418,8 @@ try {
     // Hover (keyboard focus here), Enter to select, Escape to close.
     await page.eval(`document.querySelector('.atlas-region[data-region="nahantu"]').focus()`);
     const hover = await page.eval(`(() => { const h = document.querySelector('.radar-hover'); return h.hidden ? '' : h.textContent; })()`);
-    check('Season 16: focusing a region shows its card: the second World Boss in Nahantu or Skovos, one of these regions', hover.startsWith('Nahantu')
-      && hover.includes('Second World Boss, Nahantu, 3:00 AM: one of these regions, not known which') && !hover.includes('Helltide in'), hover);
+    check('Season 16: focusing a region shows its card: the Helltide and the second World Boss in Nahantu or Skovos, each one of these regions', hover.startsWith('Nahantu')
+      && hover.includes('Second World Boss, Nahantu, 3:00 AM: one of these regions, not known which') && hover.includes('Helltide in Nahantu or Skovos, until 3:25 AM: one of these regions, not known which'), hover);
     await page.eval(`document.querySelector('.atlas-region[data-region="kehjistan"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
     const panel = await page.eval(`(() => { const p = document.querySelector('.map-info'); return { shown: !p.hidden, text: p.textContent,
       pressed: document.querySelector('.atlas-region[data-region="kehjistan"]').getAttribute('aria-pressed'),
@@ -457,13 +455,22 @@ try {
     await page.eval("document.getElementById('settings-open').click()");
     const dataLines = await page.eval(`[...[...document.querySelectorAll('#settings fieldset')].find(f => f.querySelector('legend').textContent === 'Data').querySelectorAll('p')].map(p => p.textContent)`);
     check('Season 16: Settings names each Helltide in force with its confidence, and says predictions come from the data, labeled',
-      dataLines[0] === 'Base-game Helltide: interval confirmed, start time confirmed. Checked 2026-12-02.'
-      && dataLines[1] === 'Nahantu or Skovos Helltide: interval inferred, start time inferred. Checked 2026-12-02.'
+      dataLines[0] === 'Base-game Helltide: interval confirmed, start time confirmed. Checked 2026-12-31.'
+      && dataLines[1] === 'Nahantu or Skovos Helltide: interval inferred, start time inferred. Checked 2026-12-31.'
       && dataLines.some((l) => l.includes('shown as Predicted')), JSON.stringify(dataLines));
     await page.eval("document.getElementById('settings').close()");
 
-    // 03:31 on the same page: a Nahantu or Skovos Helltide runs (from 03:30), in one of the two.
-    await advance(page, 38 * 60000);
+    // 03:26 on the same page: the Nahantu or Skovos Helltide ended at 03:25; its row counts to 03:30,
+    // dimmed, its bar muted, and neither region is outlined.
+    await advance(page, 33 * 60000);
+    await page.waitFor(`/^in /.test(document.querySelector('.strip-row[data-track="expansion"] .strip-count')?.textContent ?? '')`, 4000).catch(() => {});
+    const gap = await rowState();
+    check('Season 16 at 03:26: in its 5-minute gap the Nahantu or Skovos row counts to its start, dimmed with a muted bar; the running base-game row is not',
+      gap[0]?.waiting === false && gap[1]?.waiting === true && /until it begins · 3:30\sAM/.test(gap[1]?.sub)
+      && gap[1].color !== gap[0].color && gap[1].bar !== gap[0].bar, JSON.stringify(gap));
+    check('Season 16 at 03:26: neither Nahantu nor Skovos is outlined in that gap', (await litRegions(page)) === 'hawezar:predicted', await litRegions(page));
+    // 03:31: the next one runs (from 03:30), in one of the two.
+    await advance(page, 5 * 60000);
     await page.waitFor(`/left$/.test(document.querySelector('.strip-row[data-track="expansion"] .strip-count')?.textContent ?? '')`, 4000).catch(() => {});
     check('Season 16 at 03:31: the base-game region is predicted and Nahantu and Skovos are one of these',
       (await litRegions(page)) === 'hawezar:predicted,nahantu:possible,skovos:possible', await litRegions(page));
@@ -491,7 +498,7 @@ try {
       label: getComputedStyle(document.querySelector('.atlas-label')).fontSize })`);
     check('Season 16 on a phone: no sideways scroll, four strip rows, the drawing\'s event lines left to the strip, bigger names',
       ph.overflow <= 0 && ph.rows === 4 && ph.mapText === 0 && ph.label === '23px', JSON.stringify(ph));
-    check('Season 16 on a phone: the lights still show', (await litRegions(phone)) === 'kehjistan:predicted', await litRegions(phone));
+    check('Season 16 on a phone: the lights still show', (await litRegions(phone)) === 'kehjistan:predicted,nahantu:possible,skovos:possible', await litRegions(phone));
     // Coming up on a phone: each time on its own line under its label, so neither is squeezed.
     const tlPhone = await phone.eval(`[...document.querySelectorAll('#timeline-panel li')].map((li) => {
       const label = li.children[1].getBoundingClientRect(), when = li.querySelector('.when').getBoundingClientRect();
@@ -526,11 +533,11 @@ try {
       S('o5', { event: 'worldBoss', at: '2026-12-03T03:00:00Z', timing: 'start', boss: 'Ashava', region: 'hawezar', provenance: 'reported' }),
     ];
     const page = await open('2026-12-03T02:52:00Z', { timezone: 'UTC', prefs: {}, before: seed(scene) });
-    check('Season 16 seen: the base-game Helltide seen in game lights its region solid (no Nahantu or Skovos Helltide runs at 02:52)',
-      (await litRegions(page)) === 'scosglen:seen', await litRegions(page));
+    check('Season 16 seen: the base-game Helltide seen in game lights its region solid; the other Helltide, not seen yet, is still one of these at 02:52',
+      (await litRegions(page)) === 'nahantu:possible,scosglen:seen,skovos:possible', await litRegions(page));
     const strip = await stripText(page);
     check('Season 16 seen: the strip names what was seen, and keeps what is still only possible', strip
-      === 'helltide/base: Scosglen | helltide/expansion: Region not known yet | worldBoss: Azmodan, Scosglen · second boss in Nahantu or Skovos | legion: Pirate Invasion, Skovos · base-game site in Fractured Peaks, Scosglen or Kehjistan', strip);
+      === 'helltide/base: Scosglen | helltide/expansion: Nahantu or Skovos | worldBoss: Azmodan, Scosglen · second boss in Nahantu or Skovos | legion: Pirate Invasion, Skovos · base-game site in Fractured Peaks, Scosglen or Kehjistan', strip);
     const rowsSeen = await mapRows(page);
     check('Season 16 seen: the boss and the Legion site seen show solid; a report stays dark', rowsSeen.includes('worldBoss:scosglen:seen:pulse') && rowsSeen.includes('legion:skovos:seen')
       && !rowsSeen.includes('legion:skovos:predicted') && !rowsSeen.includes('hawezar'), rowsSeen);
@@ -540,15 +547,15 @@ try {
     await page.waitFor(`[...document.querySelectorAll('.region-lit.helltide-seen')].length === 2`, 4000).catch(() => {});
     check('Season 16 seen: each Helltide seen in game lights its region solid, and the possible set goes',
       (await litRegions(page)) === 'nahantu:seen,scosglen:seen', await litRegions(page));
-    // 04:01: the base-game Helltide has turned over (the next one is predicted); the Nahantu mark holds to 04:30.
+    // 04:01: the base-game Helltide has turned over (the next one is predicted); the Nahantu mark holds to 04:25.
     await advance(page, 19 * 60000);
     await page.waitFor(`[...document.querySelectorAll('.region-lit')].some(g => g.dataset.region === 'fractured_peaks')`, 4000).catch(() => {});
     check('Season 16 seen: at the hour the base-game mark goes out and the next base-game region is predicted; the Nahantu mark stays',
       (await litRegions(page)) === 'fractured_peaks:predicted,nahantu:seen', await litRegions(page));
     await advance(page, 30 * 60000);
     await page.waitFor(`!document.querySelector('.region-lit.helltide-seen')`, 4000).catch(() => {});
-    check('Season 16 seen: at :30 the Nahantu mark goes out with its own Helltide, and none follows in Nahantu or Skovos for the hour',
-      (await litRegions(page)) === 'fractured_peaks:predicted', await litRegions(page));
+    check('Season 16 seen: the Nahantu mark goes out with its own Helltide, and by 04:31 the next one is in Nahantu or Skovos again, one of these',
+      (await litRegions(page)) === 'fractured_peaks:predicted,nahantu:possible,skovos:possible', await litRegions(page));
     await page.close();
   }
 
@@ -1057,7 +1064,7 @@ try {
     const vevents = (ht?.text ?? '').split('BEGIN:VEVENT').slice(1);
     const baseEv = vevents.find((v) => v.includes(`UID:helltide-${H3}@d4-tracker`)) ?? '';
     const xEv = vevents.find((v) => v.includes(`UID:helltide-expansion-${H3 + 1800000}@d4-tracker`)) ?? '';
-    check('Season 16: Add to calendar with Helltide picked exports both tracks: six hours hold six base-game and three Nahantu or Skovos Helltides', ht?.name === 'd4-helltide.ics' && vevents.length === 9, `${ht?.name} ${vevents.length}`);
+    check('Season 16: Add to calendar with Helltide picked exports both tracks: six hours hold six base-game and six Nahantu or Skovos Helltides', ht?.name === 'd4-helltide.ics' && vevents.length === 12, `${ht?.name} ${vevents.length}`);
     check('Season 16: a base-game Helltide keeps its old UID, runs 55 minutes, names its track and predicted region, with its own reminder',
       /DTSTART:20261203T030000Z\r\nDTEND:20261203T035500Z/.test(baseEv) && baseEv.includes('SUMMARY:Diablo IV: Base-game Helltide')
       && baseEv.includes('DESCRIPTION:Predicted: Hawezar') && baseEv.includes('TRIGGER:-PT10M'), baseEv.slice(0, 400));
