@@ -365,7 +365,7 @@ which are not shipped, are:
 | vitest | MIT | the unit tests |
 | typescript | Apache-2.0 | type checking |
 
-With their own dependencies that is 86 packages in `package-lock.json`: 48 MIT, 23 Apache-2.0
+With their own dependencies that is 88 packages in `package-lock.json`: 50 MIT, 23 Apache-2.0
 (TypeScript and its per-platform binaries, and two small helpers), 12 MPL-2.0 (lightningcss, the CSS
 minifier Vite uses, and its per-platform binaries), 1 ISC, 1 BSD-3-Clause and 1 0BSD. The browser tests drive
 an installed Chrome directly and add no packages.
