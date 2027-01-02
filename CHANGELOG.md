@@ -1,5 +1,9 @@
 # Changelog
 
+## Since v0.9.1
+
+- A link to [Streamer Tools](https://radmagelabs.com/streamer-tools/), the page with the overlays of all my trackers, in the footer. The title and description for search results are shorter. No timer changed.
+
 ## v0.9.1 (2027-01-01)
 
 - Streamer Mode: a live preview taller than its box got a scroll bar at the bottom as well as the one

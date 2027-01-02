@@ -103,7 +103,7 @@ async function open(at, { prefs, timezone, width = 1440, height = 900, mobile = 
 
 const text = (sel) => `(document.querySelector(${JSON.stringify(sel)})?.textContent ?? '')`;
 /** The page's own title, the one search engines and bookmarks take. */
-const PAGE_TITLE = 'Diablo IV Tracker - Helltide, World Boss and Legion Timers | RadMage Labs';
+const PAGE_TITLE = 'Diablo IV Tracker: Helltide, World Boss and Legion Timers';
 const CANONICAL = 'https://radmagelabs.com/d4/';
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 /** Select a region on the radar: its panel lists its events, its places (opened) and its chest spots. */
@@ -197,9 +197,10 @@ try {
     const link = await page.eval(`[...document.querySelectorAll('footer a')].map(a => a.href)`);
     check('footer links to radmagelabs.com', link.includes('https://radmagelabs.com/'), JSON.stringify(link));
     const footerLinks = await page.eval(`[...document.querySelectorAll('footer .footer-links a, footer .footer-links button')].map(e => [e.textContent, e.getAttribute('href'), e.target || null, e.rel || null])`);
-    check('the footer has Source on GitHub, Streamer Mode, Share, Feedback (GitHub Issues) and Buy me a coffee, the links in a new tab', JSON.stringify(footerLinks) === JSON.stringify([
+    check('the footer has Source on GitHub, Streamer Mode, Streamer Tools, Share, Feedback (GitHub Issues) and Buy me a coffee, the links to other sites in a new tab', JSON.stringify(footerLinks) === JSON.stringify([
       ['Source on GitHub', 'https://github.com/RadMageIRL/d4-tracker', '_blank', 'noopener'],
       ['Streamer Mode', null, null, null],
+      ['Streamer Tools', 'https://radmagelabs.com/streamer-tools/', null, null],
       ['Share', null, null, null],
       ['Feedback', 'https://github.com/RadMageIRL/d4-tracker/issues', '_blank', 'noopener'],
       ['Buy me a coffee', 'https://buymeacoffee.com/radmageirl', '_blank', 'noopener']]), JSON.stringify(footerLinks));
@@ -1116,7 +1117,7 @@ try {
     const overflow = await page.eval('document.documentElement.scrollWidth - innerWidth');
     check('no horizontal scroll at 390 px', overflow <= 0, `overflow ${overflow}px`);
     const footer = await page.eval(`[...document.querySelectorAll('.footer-links a, .footer-links button')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent, Math.round(r.height), Math.round(r.left), Math.round(r.right)]; })`);
-    check('on a phone the footer\'s project links fit the width and are at least 24 px tall', footer.length === 5
+    check('on a phone the footer\'s project links fit the width and are at least 24 px tall', footer.length === 6
       && footer.every(([, height, left, right]) => height >= 24 && left >= 0 && right <= 390), JSON.stringify(footer));
     const vb = await page.eval("document.querySelector('.map-svg').getAttribute('viewBox')");
     check('phone radar uses the scalable overview', vb === '0 0 760 476', vb);
